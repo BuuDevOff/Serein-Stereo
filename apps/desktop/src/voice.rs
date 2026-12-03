@@ -1270,6 +1270,7 @@ impl Voice {
 				.sensitivity_db
 				.unwrap_or(-70);
 			let microphone = ui.voice_microphone_quality;
+			let audio_panel = ui.voice_audio_panel;
 			let channel_bitrate = state
 				.channel(call.channel)
 				.and_then(|channel| channel.bitrate);
@@ -1280,6 +1281,7 @@ impl Voice {
 					&& control.stream_volume == stream_volume
 					&& control.activity_threshold_db == activity_threshold_db
 					&& control.microphone == microphone
+					&& control.audio_panel == audio_panel
 					&& control.channel_bitrate == channel_bitrate
 				{
 					false
@@ -1290,6 +1292,7 @@ impl Voice {
 					control.stream_volume = stream_volume;
 					control.activity_threshold_db = activity_threshold_db;
 					control.microphone = microphone;
+					control.audio_panel = audio_panel;
 					control.channel_bitrate = channel_bitrate;
 					true
 				}
@@ -2064,6 +2067,7 @@ impl Voice {
 			user_volumes: ui.voice_user_volumes(),
 			stream_volume: ui.voice_stream_volume(),
 			microphone: ui.voice_microphone_quality,
+			audio_panel: ui.voice_audio_panel,
 			// Set from the call's channel on the next control update, before media flows.
 			channel_bitrate: None,
 		});

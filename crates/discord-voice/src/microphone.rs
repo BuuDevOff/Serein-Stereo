@@ -1,5 +1,5 @@
 //! Microphone Opus settings that follow the user's quality choice and the call channel.
-use model::voice_settings::MicrophoneQuality;
+use model::voice_settings::{AudioPanel, MicrophoneQuality};
 use opus2::{Bitrate, Channels, Encoder, Signal};
 
 /// Loss Opus plans for when in-band FEC is on; low enough to keep speech quality.
@@ -11,6 +11,10 @@ pub(crate) struct Encoding {
 	bitrate: u32,
 	/// The capture carries two distinct channels.
 	stereo: bool,
+	/// Opus complexity 0..=10, from the audio panel.
+	complexity: u8,
+	/// Send one channel regardless of capture or quality, from the audio panel.
+	mono: bool,
 }
 impl Encoding {
 	pub(crate) fn new(
@@ -22,7 +26,19 @@ impl Encoding {
 			quality,
 			bitrate: quality.bitrate(channel_bitrate),
 			stereo,
+			complexity: 10,
+			mono: false,
 		}
+	}
+
+	/// Fold in Buu's Audio Panel: the panel bitrate caps the encoder, and its complexity and
+	/// mono switch override the defaults. The boost is applied to the samples, not here.
+	pub(crate) fn panel(mut self, panel: AudioPanel) -> Self {
+		let panel = panel.sanitized();
+		self.bitrate = self.bitrate.min(panel.bitrate);
+		self.complexity = panel.complexity;
+		self.mono = panel.mono;
+		self
 	}
 
 	/// Configure an encoder created for stereo 48 kHz. Opus accepts these between frames, so a
@@ -47,7 +63,9 @@ impl Encoding {
 		// Mono capture as stereo only pays off at the maximum rate. A stereo capture leaves the
 		// choice to Opus, which keeps both channels unless the bitrate is too low for them.
 		encoder
-			.set_force_channels(if maximum {
+			.set_force_channels(if self.mono {
+				Some(Channels::Mono)
+			} else if maximum {
 				Some(Channels::Stereo)
 			} else if self.stereo {
 				None
@@ -61,6 +79,9 @@ impl Encoding {
 		encoder
 			.set_packet_loss_perc(if maximum { 0 } else { EXPECTED_LOSS_PERCENT })
 			.map_err(|_| "Opus packet-loss configuration failed")?;
+		encoder
+			.set_complexity(i32::from(self.complexity.min(10)))
+			.map_err(|_| "Opus complexity configuration failed")?;
 		Ok(())
 	}
 }

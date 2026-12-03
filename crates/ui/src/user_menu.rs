@@ -241,8 +241,8 @@ pub(super) fn contents(
 	}
 	if !user.webhook {
 		crate::profiles::copy_username_button(ui, state, user);
-		if let Some(guild) = state
-			.selected
+		if let Some(guild) = place
+			.channel(state)
 			.and_then(|id| state.channel(id).and_then(|channel| channel.guild))
 		{
 			roles_menu(ui, state, guild, user.id, action);

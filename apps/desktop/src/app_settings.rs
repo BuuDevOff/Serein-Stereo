@@ -76,6 +76,7 @@ impl Settings {
 				!= model::voice_settings::NoiseSuppression::Off,
 			voice_processing: Some(ui.voice_processing),
 			voice_microphone_quality: ui.voice_microphone_quality,
+			voice_audio_panel: ui.voice_audio_panel,
 			voice_push_to_talk: ui.voice_push_to_talk,
 			confirm_call_switch: !ui.skip_call_switch_confirmation,
 			voice_muted: ui.voice_muted,
@@ -140,6 +141,7 @@ impl Settings {
 			model::voice_settings::VoiceProcessing::from_legacy(value.voice_noise_suppression)
 		});
 		ui.voice_microphone_quality = value.voice_microphone_quality;
+		ui.voice_audio_panel = value.voice_audio_panel;
 		ui.voice_push_to_talk = value.voice_push_to_talk;
 		ui.skip_call_switch_confirmation = !value.confirm_call_switch;
 		ui.voice_muted = value.voice_muted;

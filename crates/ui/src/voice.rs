@@ -265,171 +265,223 @@ impl MessagingUi {
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
 				ui.set_width(220.0);
-				let id = entry.participant.user.0;
-				if let Some(call) = state
+				self.voice_menu_contents(ui, state, entry);
+			});
+	}
+
+	/// The context-menu rows for a voice participant. Shared by the response-anchored menu in
+	/// call views and the position-anchored roster menu, so both offer the same actions.
+	fn voice_menu_contents(&mut self, ui: &mut egui::Ui, state: &State, entry: &RosterEntry) {
+		{
+			let id = entry.participant.user.0;
+			if let Some(call) = state
+				.voice
+				.active
+				.as_ref()
+				.filter(|call| call.channel == entry.channel && call.guild.is_none())
+				&& state.user.as_ref().is_some_and(|own| own.id.0 != id)
+				&& !call.participants.iter().any(|p| p.user.0 == id)
+			{
+				let stop = state
 					.voice
-					.active
-					.as_ref()
-					.filter(|call| call.channel == entry.channel && call.guild.is_none())
-					&& state.user.as_ref().is_some_and(|own| own.id.0 != id)
-					&& !call.participants.iter().any(|p| p.user.0 == id)
+					.ringing(call.channel)
+					.contains(&entry.participant.user);
+				let enabled = state
+					.ring_recipient(call.channel, call.request, entry.participant.user, stop)
+					.is_some();
+				if ui
+					.add_enabled(
+						enabled,
+						egui::Button::new(crate::i18n::translate(if stop {
+							"voice-recipient-stop-ringing"
+						} else {
+							"voice-recipient-ring"
+						})),
+					)
+					.clicked()
 				{
-					let stop = state
-						.voice
-						.ringing(call.channel)
-						.contains(&entry.participant.user);
-					let enabled = state
-						.ring_recipient(call.channel, call.request, entry.participant.user, stop)
-						.is_some();
-					if ui
-						.add_enabled(
-							enabled,
-							egui::Button::new(crate::i18n::translate(if stop {
-								"voice-recipient-stop-ringing"
-							} else {
-								"voice-recipient-ring"
-							})),
-						)
-						.clicked()
-					{
-						self.ring_request =
-							Some((call.channel, call.request, entry.participant.user, stop));
-						ui.close();
-					}
-					ui.separator();
+					self.ring_request =
+						Some((call.channel, call.request, entry.participant.user, stop));
+					ui.close();
 				}
-				if state.user.as_ref().is_some_and(|own| own.id.0 != id)
-					&& !inactive_recipient(state, entry.channel, entry.participant.user)
+				ui.separator();
+			}
+			if state.user.as_ref().is_some_and(|own| own.id.0 != id)
+				&& !inactive_recipient(state, entry.channel, entry.participant.user)
+			{
+				let muted = self.voice_user_locally_muted(entry.participant.user);
+				if ui
+					.button(crate::i18n::translate_if_key(
+						&(if muted {
+							crate::i18n::translate("voice-voice-participant-menu-unmute")
+						} else {
+							crate::i18n::translate("voice-voice-participant-menu-mute")
+						}),
+					))
+					.on_hover_text(crate::i18n::translate(
+						"voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is",
+					))
+					.clicked()
 				{
-					let muted = self.voice_user_locally_muted(entry.participant.user);
-					if ui
-						.button(crate::i18n::translate_if_key(
-							&(if muted {
-								crate::i18n::translate("voice-voice-participant-menu-unmute")
-							} else {
-								crate::i18n::translate("voice-voice-participant-menu-mute")
-							}),
-						))
-						.on_hover_text(crate::i18n::translate(
-							"voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is",
-						))
-						.clicked()
-					{
-						self.set_voice_user_locally_muted(entry.participant.user, !muted);
-					}
-					let mut volume = self
-						.voice_user_volumes
-						.as_deref()
-						.and_then(|values| values.iter().find(|(user, _)| *user == id))
-						.map_or(100, |(_, volume)| *volume);
-					let changed =
-						gain_slider(ui, &mut volume, "voice-voice-participant-menu-user-volume")
-							.changed();
-					let reset = ui
-						.add_enabled(
-							volume != 100,
-							egui::Button::new(crate::i18n::translate(
-								"voice-voice-participant-menu-reset-volume",
-							)),
-						)
-						.clicked();
-					if changed || reset {
-						self.set_voice_user_volume(
-							entry.participant.user,
-							if reset { 100 } else { volume },
-						);
-					}
-					ui.separator();
+					self.set_voice_user_locally_muted(entry.participant.user, !muted);
 				}
-				let (guild, channel, user) = (entry.guild, entry.channel, entry.participant.user);
-				let can_move =
-					state.can_moderate_voice(guild, channel, user, VoiceChange::Move(None));
-				let muted = entry.participant.server_muted;
-				let deafened = entry.participant.server_deafened;
-				let can_mute =
-					state.can_moderate_voice(guild, channel, user, VoiceChange::Mute(!muted));
-				let can_deafen =
-					state.can_moderate_voice(guild, channel, user, VoiceChange::Deafen(!deafened));
-				if can_move || can_mute || can_deafen {
-					let enabled = !state.server_admin.pending
-						&& (state.demo
-							|| (state.gateway_connected && state.auth == AuthState::Authenticated));
-					ui.add_enabled_ui(enabled, |ui| {
-						if can_mute
-							&& ui
-								.button(crate::i18n::translate(if muted {
-									"voice-server-unmute"
-								} else {
-									"voice-server-mute"
-								}))
-								.clicked()
-						{
-							self.voice_moderation =
-								Some((guild, channel, user, VoiceChange::Mute(!muted)));
-							ui.close();
-						}
-						if can_deafen
-							&& ui
-								.button(crate::i18n::translate(if deafened {
-									"voice-server-undeafen"
-								} else {
-									"voice-server-deafen"
-								}))
-								.clicked()
-						{
-							self.voice_moderation =
-								Some((guild, channel, user, VoiceChange::Deafen(!deafened)));
-							ui.close();
-						}
-						if can_move {
-							ui.menu_button(crate::i18n::translate("voice-move-to"), |ui| {
-								egui::ScrollArea::vertical()
-									.max_height(240.0)
-									.show(ui, |ui| {
-										for target in state.channels.iter().filter(|target| {
-											target.guild == Some(guild)
-												&& target.kind == 2
-												&& target.id != channel
-										}) {
-											let change = VoiceChange::Move(Some(target.id));
-											if state.can_view(target.id)
-												&& state.permission(
-													target.id,
-													model::permissions::CONNECT,
-												) == Some(true)
-												&& ui.button(&target.name).clicked()
-											{
-												self.voice_moderation =
-													Some((guild, channel, user, change));
-												ui.close();
-											}
-										}
-									});
-							});
-							if ui
-								.button(crate::i18n::translate("voice-disconnect-member"))
-								.clicked()
-							{
-								self.voice_moderation =
-									Some((guild, channel, user, VoiceChange::Move(None)));
-								ui.close();
-							}
-						}
-					});
-					ui.separator();
-				}
-				if let Some(user) = resolve_member(state, entry).0 {
-					crate::user_menu::contents(
-						ui,
-						state,
-						user,
-						crate::user_menu::Place::Conversation(entry.channel),
-						&mut self.profile,
-						&mut self.user_action,
-						None,
+				let mut volume = self
+					.voice_user_volumes
+					.as_deref()
+					.and_then(|values| values.iter().find(|(user, _)| *user == id))
+					.map_or(100, |(_, volume)| *volume);
+				let changed =
+					gain_slider(ui, &mut volume, "voice-voice-participant-menu-user-volume")
+						.changed();
+				let reset = ui
+					.add_enabled(
+						volume != 100,
+						egui::Button::new(crate::i18n::translate(
+							"voice-voice-participant-menu-reset-volume",
+						)),
+					)
+					.clicked();
+				if changed || reset {
+					self.set_voice_user_volume(
+						entry.participant.user,
+						if reset { 100 } else { volume },
 					);
 				}
-			});
+				ui.separator();
+			}
+			let (guild, channel, user) = (entry.guild, entry.channel, entry.participant.user);
+			let can_move = state.can_moderate_voice(guild, channel, user, VoiceChange::Move(None));
+			let muted = entry.participant.server_muted;
+			let deafened = entry.participant.server_deafened;
+			let can_mute =
+				state.can_moderate_voice(guild, channel, user, VoiceChange::Mute(!muted));
+			let can_deafen =
+				state.can_moderate_voice(guild, channel, user, VoiceChange::Deafen(!deafened));
+			if can_move || can_mute || can_deafen {
+				let enabled = !state.server_admin.pending
+					&& (state.demo
+						|| (state.gateway_connected && state.auth == AuthState::Authenticated));
+				ui.add_enabled_ui(enabled, |ui| {
+					if can_mute
+						&& ui
+							.button(crate::i18n::translate(if muted {
+								"voice-server-unmute"
+							} else {
+								"voice-server-mute"
+							}))
+							.clicked()
+					{
+						self.voice_moderation =
+							Some((guild, channel, user, VoiceChange::Mute(!muted)));
+						ui.close();
+					}
+					if can_deafen
+						&& ui
+							.button(crate::i18n::translate(if deafened {
+								"voice-server-undeafen"
+							} else {
+								"voice-server-deafen"
+							}))
+							.clicked()
+					{
+						self.voice_moderation =
+							Some((guild, channel, user, VoiceChange::Deafen(!deafened)));
+						ui.close();
+					}
+					if can_move {
+						ui.menu_button(crate::i18n::translate("voice-move-to"), |ui| {
+							egui::ScrollArea::vertical()
+								.max_height(240.0)
+								.show(ui, |ui| {
+									for target in state.channels.iter().filter(|target| {
+										target.guild == Some(guild)
+											&& target.kind == 2
+											&& target.id != channel
+									}) {
+										let change = VoiceChange::Move(Some(target.id));
+										if state.can_view(target.id)
+											&& state
+												.permission(target.id, model::permissions::CONNECT)
+												== Some(true)
+											&& ui.button(&target.name).clicked()
+										{
+											self.voice_moderation =
+												Some((guild, channel, user, change));
+											ui.close();
+										}
+									}
+								});
+						});
+						if ui
+							.button(crate::i18n::translate("voice-disconnect-member"))
+							.clicked()
+						{
+							self.voice_moderation =
+								Some((guild, channel, user, VoiceChange::Move(None)));
+							ui.close();
+						}
+					}
+				});
+				ui.separator();
+			}
+			if let Some(user) = resolve_member(state, entry).0 {
+				crate::user_menu::contents(
+					ui,
+					state,
+					user,
+					crate::user_menu::Place::Conversation(entry.channel),
+					&mut self.profile,
+					&mut self.user_action,
+					None,
+				);
+			}
+		}
+	}
+
+	/// Renders the voice roster context menu at the position it opened, independently of whether
+	/// its row is still on screen. Returns once the menu closes, dropping the stored target.
+	pub(super) fn show_voice_roster_menu(&mut self, ui: &mut egui::Ui, state: &State) {
+		let Some((guild, _channel, user, pos)) = self.voice_roster_menu else {
+			return;
+		};
+		let menu_id = egui::Id::unique("voice-roster-context-menu");
+		if !egui::Popup::is_id_open(ui.ctx(), menu_id) {
+			self.voice_roster_menu = None;
+			return;
+		}
+		// The person may leave voice or move while the menu is open; follow them to their
+		// current channel, and close the menu once they are gone from this server's roster.
+		let Some(entry) = state
+			.voice
+			.roster
+			.iter()
+			.find(|entry| entry.guild == guild && entry.participant.user == user)
+			.cloned()
+		else {
+			egui::Popup::close_id(ui.ctx(), menu_id);
+			self.voice_roster_menu = None;
+			return;
+		};
+		self.voice_roster_menu = Some((guild, entry.channel, user, pos));
+		let shown = egui::Popup::new(
+			menu_id,
+			ui.ctx().clone(),
+			egui::PopupAnchor::Position(pos),
+			ui.layer_id(),
+		)
+		.kind(egui::PopupKind::Menu)
+		.layout(egui::Layout::top_down_justified(egui::Align::Min))
+		.style(egui::containers::menu::menu_style)
+		.gap(0.0)
+		.open_memory(None)
+		.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+		.show(|ui| {
+			ui.set_width(220.0);
+			self.voice_menu_contents(ui, state, &entry);
+		});
+		if shown.is_none() {
+			self.voice_roster_menu = None;
+		}
 	}
 
 	pub(super) fn is_speaking(
@@ -889,7 +941,18 @@ impl MessagingUi {
 						},
 					);
 				});
-				self.voice_participant_menu(&row, state, entry);
+				// The sidebar roster is a virtualized list, so this row may scroll out from
+				// under an open menu. Record the target and render the menu centrally after the
+				// list instead of anchoring it to this transient row.
+				if row.secondary_clicked()
+					&& let Some(pos) = row
+						.interact_pointer_pos()
+						.or_else(|| ui.ctx().pointer_latest_pos())
+				{
+					self.voice_roster_menu =
+						Some((entry.guild, entry.channel, entry.participant.user, pos));
+					egui::Popup::open_id(ui.ctx(), egui::Id::unique("voice-roster-context-menu"));
+				}
 				if entry.participant.streaming {
 					self.stream_preview_popup(ui, &row, state, entry);
 				}
@@ -3531,6 +3594,169 @@ impl MessagingUi {
 		}
 	}
 
+	/// Buu's Audio Panel: a device-local window for the microphone boost and Opus encoder
+	/// controls, opened from the top bar. Every row resets to its default. The boost always
+	/// feeds a limiter, so a high setting is loud but never a distorted payload for others.
+	pub(crate) fn show_audio_panel(&mut self, ctx: &egui::Context) {
+		if !self.voice_audio_panel_open {
+			return;
+		}
+		use model::voice_settings::{AudioPanel, FrameSize, MAX_MIC_GAIN_CENTIDB};
+		let defaults = AudioPanel::default();
+		let mut panel = self.voice_audio_panel;
+		let response = crate::dialog::Dialog::new("buus-audio-panel", "Buu's Audio Panel")
+			.subtitle("Your microphone and encoder, on this device. Changes apply at once.")
+			.width(440.0)
+			.show(ctx, |d| {
+				d.content(|ui| {
+					reset_section(
+						ui,
+						"Microphone boost",
+						Some(
+							"Extra gain before a brick-wall limiter, so a loud setting stays within \
+							 full scale instead of distorting. Use headphones.",
+						),
+						panel.mic_gain_centidb != defaults.mic_gain_centidb,
+						|| panel.mic_gain_centidb = defaults.mic_gain_centidb,
+					);
+					let mut db = f32::from(panel.mic_gain_centidb) / 100.0;
+					if design::slider(
+						ui,
+						&mut db,
+						0.0..=f32::from(MAX_MIC_GAIN_CENTIDB) / 100.0,
+						" dB",
+					)
+					.changed()
+					{
+						panel.mic_gain_centidb = (db * 100.0).round() as i16;
+					}
+
+					design::card_divider(ui);
+					reset_section(
+						ui,
+						"Bitrate",
+						Some("Upper limit on the Opus bitrate."),
+						panel.bitrate != defaults.bitrate,
+						|| panel.bitrate = defaults.bitrate,
+					);
+					let mut kbps = (panel.bitrate / 1000) as i32;
+					if design::slider(ui, &mut kbps, 8..=510, " kb/s").changed() {
+						panel.bitrate = (kbps as u32 * 1000).clamp(8_000, 510_000);
+					}
+
+					design::card_divider(ui);
+					reset_section(
+						ui,
+						"Complexity",
+						Some("Opus encoding effort: 10 is the best quality, lower saves CPU."),
+						panel.complexity != defaults.complexity,
+						|| panel.complexity = defaults.complexity,
+					);
+					let mut complexity = i32::from(panel.complexity);
+					if design::slider(ui, &mut complexity, 0..=10, "").changed() {
+						panel.complexity = complexity.clamp(0, 10) as u8;
+					}
+
+					design::card_divider(ui);
+					reset_section(
+						ui,
+						"Packet size",
+						Some("Longer packets lower overhead and raise latency."),
+						panel.frame != defaults.frame,
+						|| panel.frame = defaults.frame,
+					);
+					ui.horizontal(|ui| {
+						for (frame, label) in [
+							(FrameSize::Ms20, "20 ms"),
+							(FrameSize::Ms40, "40 ms"),
+							(FrameSize::Ms60, "60 ms"),
+						] {
+							if ui.selectable_label(panel.frame == frame, label).clicked() {
+								panel.frame = frame;
+							}
+						}
+					});
+
+					design::card_divider(ui);
+					reset_section(
+						ui,
+						"Channels",
+						Some("Send a single channel even when the microphone is stereo."),
+						panel.mono != defaults.mono,
+						|| panel.mono = defaults.mono,
+					);
+					let mut mono = panel.mono;
+					if design::switch(ui, "Force mono", None, &mut mono).changed() {
+						panel.mono = mono;
+					}
+
+					design::card_divider(ui);
+					reset_section(
+						ui,
+						"Spatial (3D cube / 8D)",
+						Some(
+							"Place the speaker anywhere in the cube, or let 8D turn it around the \
+							 listener. Left/right moves your voice; height and depth only pull it \
+							 further away, never louder.",
+						),
+						panel.pan_x_centi != defaults.pan_x_centi
+							|| panel.pan_y_centi != defaults.pan_y_centi
+							|| panel.pan_z_centi != defaults.pan_z_centi
+							|| panel.spatial_8d != defaults.spatial_8d
+							|| panel.rotate_decisec != defaults.rotate_decisec,
+						|| {
+							panel.pan_x_centi = defaults.pan_x_centi;
+							panel.pan_y_centi = defaults.pan_y_centi;
+							panel.pan_z_centi = defaults.pan_z_centi;
+							panel.spatial_8d = defaults.spatial_8d;
+							panel.rotate_decisec = defaults.rotate_decisec;
+						},
+					);
+					let mut eight_d = panel.spatial_8d;
+					if design::switch(
+						ui,
+						"8D mode",
+						Some("Rotate my voice around the listener."),
+						&mut eight_d,
+					)
+					.changed()
+					{
+						panel.spatial_8d = eight_d;
+					}
+					if panel.spatial_8d {
+						ui.add(egui::Label::new(
+							RichText::new("Seconds per turn")
+								.size(13.0)
+								.color(design::palette(ui).muted),
+						));
+						let mut secs = f32::from(panel.rotate_decisec) / 10.0;
+						if design::slider(ui, &mut secs, 2.0..=60.0, " s").changed() {
+							panel.rotate_decisec = (secs * 10.0).round() as u16;
+						}
+					} else {
+						audio_cube(ui, &mut panel);
+					}
+				});
+				d.footer(|ui| {
+					if crate::dialog::action(ui, "Reset all", crate::dialog::Action::Outline)
+						.clicked()
+					{
+						panel = AudioPanel::default();
+					}
+					if crate::dialog::action(ui, "Done", crate::dialog::Action::Primary).clicked() {
+						self.voice_audio_panel_open = false;
+					}
+				});
+			});
+		let panel = panel.sanitized();
+		if panel != self.voice_audio_panel {
+			self.voice_audio_panel = panel;
+		}
+		if response.close {
+			self.voice_audio_panel_open = false;
+		}
+	}
+
 	/// Whether the local mute/deafen controls may emit commands for the active call.
 	fn controls_enabled(&self, state: &State) -> bool {
 		self.voice_available
@@ -5435,6 +5661,154 @@ pub(super) fn participant_user(state: &State, channel: Id, user: Id) -> Option<&
 }
 
 /// Labelled percentage slider shared by the voice popout and the settings page.
+/// A titled section in the audio panel with a small Reset affordance that returns just that
+/// control to its default. `reset` runs when the button is clicked.
+fn reset_section(
+	ui: &mut egui::Ui,
+	title: &str,
+	help: Option<&str>,
+	changed: bool,
+	reset: impl FnOnce(),
+) {
+	ui.horizontal(|ui| {
+		design::section(ui, title, None);
+		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+			if ui
+				.add_enabled(changed, egui::Button::new("Reset").small())
+				.clicked()
+			{
+				reset();
+			}
+		});
+	});
+	if let Some(help) = help {
+		let muted = design::palette(ui).muted;
+		ui.add(egui::Label::new(RichText::new(help).size(13.0).color(muted)).wrap());
+	}
+}
+
+/// Buu's Audio Panel 3D placement cube. Draws an isometric wireframe with the listener at the
+/// centre and a draggable speaker on the listener's plane, plus a height slider for elevation.
+/// Dragging sets the left/right and depth placement; the slider sets height. Returns whether the
+/// placement changed.
+fn audio_cube(ui: &mut egui::Ui, panel: &mut model::voice_settings::AudioPanel) -> bool {
+	use egui::{Align2, Color32, FontId, Pos2, Sense, Stroke, vec2};
+	let colors = design::palette(ui);
+	let size = ui.available_width().clamp(220.0, 300.0);
+	let (rect, response) = ui.allocate_exact_size(vec2(size, size * 0.86), Sense::click_and_drag());
+	let unit = size * 0.2;
+	let cos30 = 0.866_025_4_f32;
+	let sin30 = 0.5_f32;
+	let center = rect.center();
+	let project = |x: f32, y: f32, z: f32| -> Pos2 {
+		center + vec2((x - z) * cos30 * unit, (x + z) * sin30 * unit - y * unit)
+	};
+
+	let mut changed = false;
+	// Dragging or clicking places the speaker on the listener's plane (y = 0); height is the
+	// slider below. Inverts the projection of that plane back to cube x and z.
+	if (response.dragged() || response.clicked())
+		&& let Some(p) = response.interact_pointer_pos()
+	{
+		let rel = p - center;
+		let a = rel.x / (cos30 * unit); // x - z
+		let b = rel.y / (sin30 * unit); // x + z
+		let x = (0.5 * (a + b)).clamp(-1.0, 1.0);
+		let z = (0.5 * (b - a)).clamp(-1.0, 1.0);
+		let nx = (x * 100.0).round() as i16;
+		let nz = (z * 100.0).round() as i16;
+		if nx != panel.pan_x_centi || nz != panel.pan_z_centi {
+			panel.pan_x_centi = nx;
+			panel.pan_z_centi = nz;
+			changed = true;
+		}
+	}
+
+	let painter = ui.painter_at(rect);
+	let faint = Stroke::new(1.0, colors.border);
+	let grid = Stroke::new(1.0, colors.muted);
+	let closed = |pts: [Pos2; 4], stroke: Stroke| {
+		for pair in pts.windows(2) {
+			painter.line_segment([pair[0], pair[1]], stroke);
+		}
+		painter.line_segment([pts[3], pts[0]], stroke);
+	};
+	// Cube wireframe: floor (y = -1), ceiling (y = 1) and the four verticals.
+	for &y in &[-1.0f32, 1.0] {
+		closed(
+			[
+				project(-1.0, y, -1.0),
+				project(1.0, y, -1.0),
+				project(1.0, y, 1.0),
+				project(-1.0, y, 1.0),
+			],
+			faint,
+		);
+	}
+	for &(x, z) in &[(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+		painter.line_segment([project(x, -1.0, z), project(x, 1.0, z)], faint);
+	}
+	// Listener plane (y = 0) with a cross through the centre.
+	closed(
+		[
+			project(-1.0, 0.0, -1.0),
+			project(1.0, 0.0, -1.0),
+			project(1.0, 0.0, 1.0),
+			project(-1.0, 0.0, 1.0),
+		],
+		grid,
+	);
+	painter.line_segment([project(-1.0, 0.0, 0.0), project(1.0, 0.0, 0.0)], grid);
+	painter.line_segment([project(0.0, 0.0, -1.0), project(0.0, 0.0, 1.0)], grid);
+	// Listener at the centre.
+	let you = project(0.0, 0.0, 0.0);
+	painter.circle_filled(you, 4.0, colors.text_strong);
+	painter.circle_stroke(you, 7.0, Stroke::new(1.0, colors.muted));
+	painter.text(
+		you + vec2(0.0, 12.0),
+		Align2::CENTER_TOP,
+		"You",
+		FontId::proportional(10.0),
+		colors.muted,
+	);
+	painter.text(
+		project(-1.12, 0.0, 0.0),
+		Align2::RIGHT_CENTER,
+		"L",
+		FontId::proportional(11.0),
+		colors.muted,
+	);
+	painter.text(
+		project(1.12, 0.0, 0.0),
+		Align2::LEFT_CENTER,
+		"R",
+		FontId::proportional(11.0),
+		colors.muted,
+	);
+	// The placed speaker, with a stem down to its ground point.
+	let [x, y, z] = panel.pan_position();
+	let foot = project(x, 0.0, z);
+	let head = project(x, y, z);
+	painter.circle_stroke(foot, 3.0, Stroke::new(1.0, colors.muted));
+	painter.line_segment([foot, head], Stroke::new(1.0, colors.accent));
+	painter.circle_filled(head, 6.0, colors.accent);
+	painter.circle_stroke(head, 6.0, Stroke::new(1.5, Color32::WHITE));
+
+	// Height slider for the third axis.
+	ui.add_space(2.0);
+	ui.add(egui::Label::new(
+		RichText::new("Height (floor \u{2013} ceiling)")
+			.size(13.0)
+			.color(colors.muted),
+	));
+	let mut height = f32::from(panel.pan_y_centi) / 100.0;
+	if design::slider(ui, &mut height, -1.0..=1.0, "").changed() {
+		panel.pan_y_centi = (height * 100.0).round() as i16;
+		changed = true;
+	}
+	changed
+}
+
 fn gain_slider(ui: &mut egui::Ui, value: &mut u16, title: &str) -> egui::Response {
 	let title = crate::i18n::translate_if_key(title);
 	ui.scope(|ui| {
@@ -6017,7 +6391,11 @@ mod tests {
 						events,
 						..Default::default()
 					},
-					|ui| view.voice_participant(ui, &state, &entry),
+					|ui| {
+						view.voice_participant(ui, &state, &entry);
+						// The row only records the target now; the menu renders centrally.
+						view.show_voice_roster_menu(ui, &state);
+					},
 				);
 				let button = output.shapes.iter().find_map(|shape| match &shape.shape {
 					egui::Shape::Text(text) if text.galley.job.text == label => {
@@ -6148,6 +6526,7 @@ mod tests {
 								view.channel_list(ui, state);
 							} else {
 								view.voice_participant(ui, state, &entry);
+								view.show_voice_roster_menu(ui, state);
 							}
 						},
 					);

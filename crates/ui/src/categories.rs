@@ -1645,6 +1645,9 @@ impl MessagingUi {
 					}
 				}
 			});
+		// Rendered outside the virtualized list so a voice participant's open context menu
+		// survives the roster scrolling or reordering under it on a busy server.
+		self.show_voice_roster_menu(ui, state);
 		self.channel_list_view = Some((output.inner_rect, output.state.unclamped_offset().y));
 		if let Some(drag) = egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx())
 			&& drag.generation == state.generation

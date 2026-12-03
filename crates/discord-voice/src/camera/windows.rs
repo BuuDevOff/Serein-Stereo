@@ -25,6 +25,12 @@ use windows::{
 
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 const MAX_FRAME_BYTES: usize = (WIDTH * 4 + 4096) * HEIGHT;
+// Media Foundation's advanced video processing converts and scales each native mode down to
+// the fixed 1280x720 RGB32 output, so the capture source may advertise larger frames. Virtual
+// cameras such as OBS output at the scene canvas (commonly 1080p, up to 4K); accept those
+// native modes here while the emitted frame stays bounded at MAX_FRAME_BYTES.
+const INPUT_MAX_WIDTH: usize = 3840;
+const INPUT_MAX_HEIGHT: usize = 2160;
 const INVALID: &str = "Camera did not provide a bounded RGB frame";
 const UNAVAILABLE: &str = "Camera is busy or unavailable. Check Windows Settings > Privacy & security > Camera and allow desktop apps to access your camera.";
 const TIMEOUT: &str = "Camera stopped delivering frames; check the device and try again";
@@ -133,6 +139,11 @@ pub(super) fn run(
 		return Ok(());
 	}
 	let _runtime = Runtime::open()?;
+	// Windows gates every camera, including virtual ones such as OBS, behind the camera
+	// privacy toggles. Report that precisely instead of a generic "unavailable".
+	if let Some(message) = webcam_denied() {
+		return Err(message);
+	}
 	if device.is_some_and(|id| id.starts_with("dshow:")) {
 		return directshow::run(shared, device, emit);
 	}
@@ -177,8 +188,8 @@ pub(super) fn run(
 				(size >> 32) as usize,
 				(size as u32) as usize,
 				fps.unwrap_or(f64::from(shared.rate.fps())),
-				format::MAX_WIDTH,
-				format::MAX_HEIGHT,
+				INPUT_MAX_WIDTH,
+				INPUT_MAX_HEIGHT,
 				shared.rate.fps(),
 			) {
 				// Some drivers omit timing; preserve their existing bounded fallback.
@@ -265,6 +276,26 @@ pub(super) fn run(
 
 fn frame_size() -> u64 {
 	((WIDTH as u64) << 32) | HEIGHT as u64
+}
+
+/// Windows camera privacy state for desktop apps. Returns a precise, actionable error only
+/// when access is explicitly blocked; an unpackaged desktop app otherwise reports
+/// `NotDeclaredByApp`, which is not a denial, so capture proceeds and Media Foundation decides.
+fn webcam_denied() -> Option<&'static str> {
+	use windows::Security::Authorization::AppCapabilityAccess::{
+		AppCapability, AppCapabilityAccessStatus,
+	};
+	// SAFETY-free WinRT call on the COM-initialized worker; any failure to query leaves capture
+	// to proceed rather than blocking it on an uncertain permission read.
+	let capability = AppCapability::Create(&windows::core::HSTRING::from("webcam")).ok()?;
+	match capability.CheckAccess() {
+		Ok(AppCapabilityAccessStatus::DeniedBySystem | AppCapabilityAccessStatus::DeniedByUser) => {
+			Some(
+				"Windows is blocking camera access. Open Settings > Privacy & security > Camera, turn on 'Camera access' and 'Let desktop apps access your camera', then try again.",
+			)
+		}
+		_ => None,
+	}
 }
 
 fn attributes(count: u32) -> Result<IMFAttributes, &'static str> {

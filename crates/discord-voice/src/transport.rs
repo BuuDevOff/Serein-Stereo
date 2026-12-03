@@ -494,15 +494,13 @@ async fn run_inner(
 	let mut microphone = {
 		let control = *controls.borrow();
 		crate::microphone::Encoding::new(control.microphone, control.channel_bitrate, false)
+			.panel(control.audio_panel)
 	};
 	microphone.apply(&mut encoder)?;
 	// Capture is 32-bit float; the source carries at least 24 significant bits.
 	encoder
 		.set_lsb_depth(24)
 		.map_err(|_| "Opus LSB depth configuration failed")?;
-	encoder
-		.set_complexity(10)
-		.map_err(|_| "Opus complexity configuration failed")?;
 	encoder
 		.set_max_bandwidth(opus2::Bandwidth::Fullband)
 		.map_err(|_| "Opus bandwidth configuration failed")?;
@@ -516,6 +514,8 @@ async fn run_inner(
 	let mut packet = [0u8; MAX_PACKET + 1];
 	let mut encoded = [0u8; 1275];
 	let mut stereo = [0.0f32; 1_920];
+	// 8D rotation phase, advanced per sent frame; wrapped so it stays precise over a long call.
+	let mut pan_phase = 0.0f32;
 	let mut soft_clip = SoftClip::new(Channels::Stereo);
 	let mut tick = tokio::time::interval(Duration::from_millis(20));
 	tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -718,10 +718,34 @@ async fn run_inner(
 						   let data=if active {
 							   let frame=latest.unwrap();
 							   // The stream's channel layout follows the capture; Opus accepts the change between frames.
-							   let wanted=crate::microphone::Encoding::new(control.microphone,control.channel_bitrate,frame.stereo);
+							   let wanted=crate::microphone::Encoding::new(control.microphone,control.channel_bitrate,frame.stereo).panel(control.audio_panel);
 							   if wanted!=microphone {wanted.apply(&mut encoder)?;microphone=wanted;}
+							   // Buu's Audio Panel boost. The soft clipper below is the brick-wall
+							   // limiter: it bounds the boosted signal to full scale, so a high
+							   // boost sends a loud but limited frame, never a clipped distortion.
+							   let gain=control.audio_panel.mic_gain();
 							   for (sample, out) in frame.samples.iter().zip(&mut stereo) {
-								   *out = if sample.is_finite() {sample.clamp(-1.0,1.0)} else {0.0};
+								   *out = if sample.is_finite() {sample*gain} else {0.0};
+							   }
+							   // Buu's Audio Panel placeable 3D speaker / 8D. Positions the voice in the
+							   // cube with equal-power left/right gains and a bounded distance roll-off,
+							   // so it only moves or quietens, never gets louder; the limiter below still
+							   // bounds the result. Only runs when asked.
+							   if control.audio_panel.panning() {
+								   let position = if control.audio_panel.spatial_8d {
+																  let step = std::f32::consts::TAU / control.audio_panel.rotate_seconds().max(0.1)
+																								 * (control.audio_panel.frame.millis() as f32 / 1000.0);
+																  pan_phase = (pan_phase + step).rem_euclid(std::f32::consts::TAU);
+																  { let height = control.audio_panel.pan_position()[1]; [pan_phase.sin(), height, pan_phase.cos()] }
+								   } else {
+																  control.audio_panel.pan_position()
+								   };
+								   let [left, right] = model::voice_settings::AudioPanel::spatial_gains(position);
+								   for pair in stereo.as_chunks_mut::<2>().0 {
+																  let mono = (pair[0] + pair[1]) * 0.5;
+																  pair[0] = mono * left;
+																  pair[1] = mono * right;
+								   }
 							   }
 							   soft_clip.apply(&mut stereo);
 							   let length=encoder.encode_float(&stereo,&mut encoded).map_err(|_|"Opus encoding failed")?;

@@ -331,6 +331,7 @@ impl State {
 				.map(|own| own.roles.as_slice());
 		}
 		self.live_member_roles(guild, self.selected?, user)
+			.or_else(|| self.roster_member_role_ids(guild, user))
 	}
 	/// Roles you may toggle on a live member, highest first, paired with whether they hold it.
 	pub fn member_menu_roles(&self, guild: Id, user: Id) -> Vec<(&p::Role, bool)> {

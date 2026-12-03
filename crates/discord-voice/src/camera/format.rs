@@ -1,7 +1,11 @@
 //! Native capture selection follows the encoder within each adapter's bounded input ceiling.
 use super::{HEIGHT, WIDTH};
 
+// Used by the Linux V4L2 path to bound captured frames; the Windows paths carry their own
+// input ceilings because Media Foundation and DirectShow scale down to the fixed output.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(super) const MAX_WIDTH: usize = 1280;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(super) const MAX_HEIGHT: usize = 720;
 
 pub(super) fn nearest_fps_for(min: f64, max: f64, target: u32) -> Option<f64> {

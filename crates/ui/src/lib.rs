@@ -567,6 +567,12 @@ pub struct MessagingUi {
 	watch_request: Option<voice::WatchRequest>,
 	ring_request: Option<(Id, u64, Id, bool)>,
 	voice_moderation: Option<(Id, Id, Id, model::server_admin::VoiceChange)>,
+	/// The voice participant whose context menu is open, with the screen position it opened at.
+	/// Kept here, not on the row, so the menu survives the roster list scrolling or reordering
+	/// underneath it on busy servers.
+	voice_roster_menu: Option<(Id, Id, Id, egui::Pos2)>,
+	/// Buu's Audio Panel window (top-bar button) is open.
+	voice_audio_panel_open: bool,
 	stream_preview_open: Option<((Id, Id, Id), u64)>,
 	stream_preview_hover: Option<((Id, Id, Id), egui::Rect)>,
 	stream_preview_request: Option<(Id, Id, Id)>,
@@ -599,6 +605,7 @@ pub struct MessagingUi {
 	pub voice_deafened: bool,
 	pub voice_processing: model::voice_settings::VoiceProcessing,
 	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
+	pub voice_audio_panel: model::voice_settings::AudioPanel,
 	pub voice_preview_requested: bool,
 	pub voice_preview_level: Option<f32>,
 	pub voice_preview_status: &'static str,
@@ -1841,6 +1848,12 @@ impl MessagingUi {
 								design::window_controls(ui);
 							}
 							ui.spacing_mut().item_spacing.x = 10.0;
+							// Buu's Audio Panel: microphone boost and encoder controls.
+							if icons::button(ui, icons::Icon::Sliders, 28.0, "Buu's Audio Panel")
+								.clicked()
+							{
+								self.voice_audio_panel_open = !self.voice_audio_panel_open;
+							}
 							if ui.available_width() >= badge_room
 								&& let Some((icon, galley)) = &update_badge
 							{
@@ -5866,6 +5879,7 @@ impl MessagingUi {
 		if self.shows_title_bar() {
 			self.title_bar(ui, state, &mut commands, &title);
 		}
+		self.show_audio_panel(ui.ctx());
 		// A plugin's declarative interface stands in for the navigation, conversation and member
 		// panes; the dialogs above and the overlays after the panes still run.
 		if let Some(interface) = self.plugin_interface.clone() {

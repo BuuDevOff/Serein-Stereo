@@ -71,6 +71,8 @@ pub struct Controls {
 	pub microphone: model::voice_settings::MicrophoneQuality,
 	/// The call channel's bitrate in bits per second; None for DMs or when unknown.
 	pub channel_bitrate: Option<u32>,
+	/// Buu's Audio Panel: microphone boost (always limited) and encoder controls.
+	pub audio_panel: model::voice_settings::AudioPanel,
 }
 impl Default for Controls {
 	fn default() -> Self {
@@ -84,6 +86,7 @@ impl Default for Controls {
 			stream_volume: 100,
 			microphone: Default::default(),
 			channel_bitrate: None,
+			audio_panel: Default::default(),
 		}
 	}
 }
