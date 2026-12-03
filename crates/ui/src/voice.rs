@@ -3294,7 +3294,8 @@ impl MessagingUi {
 			(
 				InputProfile::Studio,
 				"Studio",
-				"Open microphone without suppression, echo cancellation or automatic gain.",
+				"Open microphone without suppression, echo cancellation or automatic gain. \
+				 Keeps a stereo microphone in stereo.",
 			),
 			(
 				InputProfile::Custom,

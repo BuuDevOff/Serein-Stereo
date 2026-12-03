@@ -7,7 +7,8 @@ const UNSUPPORTED: &str = "Audio device format is unsupported; choose another de
 /// Selection policy for the caller's existing playback and channel conversion.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum OutputConfigPreference {
-	/// Prefer 48 kHz and the fewest channels, as voice playback historically did.
+	/// Prefer 48 kHz stereo, which calls and shared audio are mixed in; otherwise the fewest
+	/// channels.
 	Voice,
 	/// Keep a usable system default; otherwise prefer stereo over surround or mono.
 	Notification,
@@ -103,7 +104,9 @@ fn advertised(
 			config.try_with_sample_rate(rate)
 		})
 		.min_by_key(|config| match preference {
-			OutputConfigPreference::Voice => (0, config.channels(), 0),
+			OutputConfigPreference::Voice => {
+				(u16::from(config.channels() != 2), config.channels(), 0)
+			}
 			OutputConfigPreference::Notification => (
 				u16::from(config.channels() == 1),
 				config.channels().abs_diff(2),
@@ -174,8 +177,11 @@ mod tests {
 			),
 			(2, 44_100, SampleFormat::F32)
 		);
-		let voice = select(Voice, default, ranges).unwrap();
+		let voice = select(Voice, default, ranges.clone()).unwrap();
 		assert_eq!((voice.channels(), voice.sample_rate()), (1, 48_000));
+		// Calls are mixed in stereo, so a usable stereo format outranks mono and surround.
+		let stereo = [ranges, vec![range(2, 48_000, 48_000, SampleFormat::I16)]].concat();
+		assert_eq!(select(Voice, default, stereo).unwrap().channels(), 2);
 		// A failed default query can also recover from advertised configurations.
 		let recovered = select_output_config(
 			Notification,

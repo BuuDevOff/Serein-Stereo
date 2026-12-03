@@ -35,9 +35,25 @@ pub use transport::{DISCONNECTED_BY_DISCORD, run, run_stream, run_with_identity,
 pub use video_receive::{RemoteFrame, VideoSink};
 pub mod camera_video;
 
-pub use presentation::{PlaybackFrame, Presentation};
+pub use presentation::{PlaybackFrame, Presentation, StereoFrame};
 
+/// 20 ms of 48 kHz mono PCM: the microphone processing path.
 pub type Frame = [f32; 960];
+/// One processed microphone frame on its way to the encoder. Mono capture repeats each sample
+/// on both channels and leaves `stereo` unset, so the encoder can still send it as mono.
+#[derive(Clone, Copy)]
+pub struct CaptureFrame {
+	pub samples: StereoFrame,
+	pub stereo: bool,
+}
+impl From<Frame> for CaptureFrame {
+	fn from(mono: Frame) -> Self {
+		Self {
+			samples: presentation::widen(&mono),
+			stereo: false,
+		}
+	}
+}
 #[derive(Clone, Copy)]
 pub struct Controls {
 	pub muted: bool,

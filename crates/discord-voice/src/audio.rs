@@ -1,7 +1,7 @@
 //! Device I/O starts only for an explicit call or a user-started local microphone preview.
 //! CPAL callbacks use preallocated lock-free rings; codecs and channels stay off them.
-use crate::Frame;
 use crate::diagnostics::{Metrics, Scope, Stage};
+use crate::{Frame, StereoFrame};
 mod echo;
 use model::voice_settings::{NoiseSuppression, Processing, VoiceProcessing};
 #[cfg(target_os = "macos")]
@@ -171,7 +171,7 @@ pub struct Audio {
 impl Audio {
 	pub fn start(
 		settings: Devices,
-		capture: mpsc::SyncSender<Frame>,
+		capture: mpsc::SyncSender<crate::CaptureFrame>,
 		playback: mpsc::Receiver<crate::PlaybackFrame>,
 		emit: impl Fn(Result<(), &'static str>) + Send + 'static,
 	) -> Result<Self, &'static str> {
@@ -194,7 +194,7 @@ impl Audio {
 	}
 	fn start_inner(
 		settings: Devices,
-		capture: mpsc::SyncSender<Frame>,
+		capture: mpsc::SyncSender<crate::CaptureFrame>,
 		playback: mpsc::Receiver<crate::PlaybackFrame>,
 		emit: impl Fn(Result<(), &'static str>) + Send + 'static,
 		preview: bool,
@@ -435,10 +435,40 @@ impl Audio {
 							}
 						}
 					}
+					// Unprocessed capture keeps the microphone's two channels. Every processing
+					// stage is mono, so any of them folds the capture down first.
+					let stereo = active.input_stereo && processing == Processing::studio();
 					for _ in 0..8 {
-						let Ok(mut frame) = active.input.pop() else {
+						let Ok(captured) = active.input.pop() else {
 							break;
 						};
+						if stereo {
+							if worker_gate.capture() {
+								let gain =
+									f32::from(worker_gate.input_gain.load(Ordering::Relaxed))
+										/ 100.0;
+								let samples = captured.map(|sample| amplify(sample, gain));
+								if !worker_gate.echo_reset.load(Ordering::Acquire) {
+									worker_gate.preview_level.store(
+										(crate::activity::level_db(&narrow(&samples)) + 100.0)
+											as u16,
+										Ordering::Relaxed,
+									);
+									if preview {
+										drops +=
+											u64::from(active.output.push(samples.into()).is_err());
+									} else {
+										let frame = crate::CaptureFrame {
+											samples,
+											stereo: true,
+										};
+										drops += u64::from(capture.try_send(frame).is_err());
+									}
+								}
+							}
+							continue;
+						}
+						let mut frame = narrow(&captured);
 						if worker_gate.capture() {
 							let start = metrics.start();
 							let result = echo.capture(&mut frame, start.is_some());
@@ -469,7 +499,7 @@ impl Audio {
 								if preview {
 									drops += u64::from(active.output.push(frame.into()).is_err());
 								} else if audible {
-									drops += u64::from(capture.try_send(frame).is_err());
+									drops += u64::from(capture.try_send(frame.into()).is_err());
 								}
 							}
 						}
@@ -730,7 +760,9 @@ struct Streams {
 	input_opened: Instant,
 	_input: Option<cpal::Stream>,
 	_output: cpal::Stream,
-	input: rtrb::Consumer<Frame>,
+	input: rtrb::Consumer<StereoFrame>,
+	/// The microphone delivers exactly two channels, kept apart on the way in.
+	input_stereo: bool,
 	output: rtrb::Producer<crate::PlaybackFrame>,
 	reference: rtrb::Consumer<Frame>,
 	/// Devices actually opened, so a changed system default can be followed.
@@ -801,20 +833,21 @@ impl Streams {
 			return Err("Call changed before audio devices could open");
 		}
 		let host = cpal::default_host();
-		let (input_stream, input_read, input_id) = if gate.input_enabled.load(Ordering::Acquire) {
-			match open_microphone(
-				&gate,
-				revision,
-				rebuild_devices,
-				|| choose(&host, settings.input.as_deref(), true),
-				|input| open_input_stream(&host, &input, &gate, revision),
-			) {
-				Ok((stream, read, id)) => (Some(stream), read, id),
-				Err(_) => (None, rtrb::RingBuffer::new(8).1, None),
-			}
-		} else {
-			(None, rtrb::RingBuffer::new(8).1, None)
-		};
+		let (input_stream, input_read, input_stereo, input_id) =
+			if gate.input_enabled.load(Ordering::Acquire) {
+				match open_microphone(
+					&gate,
+					revision,
+					rebuild_devices,
+					|| choose(&host, settings.input.as_deref(), true),
+					|input| open_input_stream(&host, &input, &gate, revision),
+				) {
+					Ok(((stream, read), stereo, id)) => (Some(stream), read, stereo, id),
+					Err(_) => (None, rtrb::RingBuffer::new(8).1, false, None),
+				}
+			} else {
+				(None, rtrb::RingBuffer::new(8).1, false, None)
+			};
 		// Starting a Bluetooth microphone can switch the paired speaker to its call format.
 		let output = choose(&host, settings.output.as_deref(), false)?;
 		let output_id = output.id().ok().map(|id| id.to_string());
@@ -868,6 +901,7 @@ impl Streams {
 			_input: input_stream,
 			_output: output_stream,
 			input: input_read,
+			input_stereo,
 			output: output_write,
 			reference: reference_read,
 			processing: VoiceProcessing::from_legacy(false).effective(),
@@ -880,9 +914,10 @@ impl Streams {
 		match gate.reopen_input(revision, || {
 			open_input_stream(&self.host, input, gate, revision)
 		}) {
-			Ok((stream, input_read, id)) => {
+			Ok(((stream, input_read), stereo, id)) => {
 				self._input = Some(stream);
 				self.input = input_read;
+				self.input_stereo = stereo;
 				self.input_id = id;
 				self.input_callbacks = gate.input_callbacks.load(Ordering::Acquire);
 				self.input_activity = Instant::now();
@@ -904,12 +939,15 @@ fn default_device_changed(
 	selection.is_none()
 		&& opened.is_some_and(|opened| lookup().is_some_and(|current| current != opened))
 }
+/// The stream, its capture ring, whether the device delivers exactly two channels, and its ID.
+type OpenedInput = (Opened, bool, Option<String>);
+type Opened = (cpal::Stream, rtrb::Consumer<StereoFrame>);
 fn open_input_stream(
 	_host: &cpal::Host,
 	input: &cpal::Device,
 	gate: &Arc<Gate>,
 	revision: u64,
-) -> Result<(cpal::Stream, rtrb::Consumer<Frame>, Option<String>), &'static str> {
+) -> Result<OpenedInput, &'static str> {
 	#[cfg(target_os = "macos")]
 	permission_macos::authorize(gate, revision)?;
 	let input_id = input.id().ok().map(|id| id.to_string());
@@ -945,7 +983,7 @@ fn open_input_stream(
 	stream
 		.play()
 		.map_err(|_| "Could not start microphone; check system microphone permission")?;
-	Ok((stream, input_read, input_id))
+	Ok(((stream, input_read), input_config.channels() == 2, input_id))
 }
 fn choose(host: &cpal::Host, id: Option<&str>, input: bool) -> Result<cpal::Device, &'static str> {
 	if let Some(id) = id {
@@ -976,7 +1014,8 @@ fn input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, &'
 		.filter(|c| c.channels() > 0 && c.channels() <= 8)
 		.filter(|c| supported_format(c.sample_format()))
 		.filter_map(|c| c.try_with_sample_rate(48_000))
-		.min_by_key(|c| c.channels())
+		// Two channels keep a stereo microphone's image; otherwise the fewest, as before.
+		.min_by_key(|c| (c.channels() != 2, c.channels()))
 	{
 		return Ok(config);
 	}
@@ -1010,7 +1049,7 @@ fn is_fatal_error(error: &cpal::Error) -> bool {
 fn input_stream<T>(
 	device: &cpal::Device,
 	config: &cpal::StreamConfig,
-	mut capture: Capture,
+	mut capture: Capture<StereoFrame>,
 	gate: Arc<Gate>,
 	revision: u64,
 ) -> Result<cpal::Stream, &'static str>
@@ -1096,17 +1135,42 @@ fn amplify(sample: f32, gain: f32) -> f32 {
 	}
 }
 // ponytail: linear conversion is a fallback for devices lacking 48 kHz; use a band-limited resampler if aliasing is measured to matter.
-struct Capture {
+/// Fold interleaved stereo down to mono.
+fn narrow(stereo: &StereoFrame) -> Frame {
+	std::array::from_fn(|index| (stereo[index * 2] + stereo[index * 2 + 1]) / 2.0)
+}
+/// A 20 ms block the capture resampler fills: mono for the echo reference, stereo for the
+/// microphone.
+trait Block: Copy {
+	const STEREO: bool;
+	const SILENT: Self;
+	fn set(&mut self, index: usize, pair: [f32; 2]);
+}
+impl Block for Frame {
+	const STEREO: bool = false;
+	const SILENT: Self = [0.0; 960];
+	fn set(&mut self, index: usize, pair: [f32; 2]) {
+		self[index] = pair[0];
+	}
+}
+impl Block for StereoFrame {
+	const STEREO: bool = true;
+	const SILENT: Self = [0.0; 1920];
+	fn set(&mut self, index: usize, pair: [f32; 2]) {
+		self[index * 2..index * 2 + 2].copy_from_slice(&pair);
+	}
+}
+struct Capture<B: Block = Frame> {
 	media_generation: u64,
-	previous: Option<f32>,
+	previous: Option<[f32; 2]>,
 	phase: f64,
 	step: f64,
-	frame: Frame,
+	frame: B,
 	index: usize,
-	output: rtrb::Producer<Frame>,
+	output: rtrb::Producer<B>,
 	overrun: bool,
 }
-impl Capture {
+impl<B: Block> Capture<B> {
 	fn process<T: cpal::SizedSample>(&mut self, data: &[T], channels: usize, gate: &Gate)
 	where
 		f32: cpal::FromSample<T>,
@@ -1121,21 +1185,27 @@ impl Capture {
 			return;
 		}
 		for frame in data.chunks_exact(channels) {
-			let sample = frame.iter().map(|v| v.to_sample::<f32>()).sum::<f32>() / channels as f32;
 			// Keep microphone gain after AEC to avoid clipping the echo before cancellation.
-			self.sample(amplify(sample, 1.0));
+			if B::STEREO && channels == 2 {
+				self.pair([frame[0], frame[1]].map(|v| amplify(v.to_sample::<f32>(), 1.0)));
+			} else {
+				// One channel, or a layout with no known left and right: use the average.
+				let sample =
+					frame.iter().map(|v| v.to_sample::<f32>()).sum::<f32>() / channels as f32;
+				self.sample(amplify(sample, 1.0));
+			}
 		}
 		if std::mem::take(&mut self.overrun) {
 			gate.echo_reset.store(true, Ordering::Release);
 		}
 	}
-	fn new(rate: u32, output: rtrb::Producer<Frame>) -> Self {
+	fn new(rate: u32, output: rtrb::Producer<B>) -> Self {
 		Self {
 			media_generation: 0,
 			previous: None,
 			phase: 0.0,
 			step: f64::from(rate) / 48_000.0,
-			frame: [0.0; 960],
+			frame: B::SILENT,
 			index: 0,
 			output,
 			overrun: false,
@@ -1145,12 +1215,19 @@ impl Capture {
 		self.previous = None;
 		self.phase = 0.0;
 		self.index = 0;
-		self.frame.fill(0.0);
+		self.frame = B::SILENT;
 	}
 	fn sample(&mut self, sample: f32) {
+		self.pair([sample; 2]);
+	}
+	fn pair(&mut self, sample: [f32; 2]) {
 		if let Some(previous) = self.previous {
 			while self.phase < 1.0 {
-				self.frame[self.index] = previous + (sample - previous) * self.phase as f32;
+				let phase = self.phase as f32;
+				self.frame.set(
+					self.index,
+					std::array::from_fn(|c| previous[c] + (sample[c] - previous[c]) * phase),
+				);
 				self.index += 1;
 				if self.index == 960 {
 					self.overrun |= self.output.push(self.frame).is_err();
@@ -1168,10 +1245,10 @@ struct Playback {
 	gaps: [u64; 2],
 	input: rtrb::Consumer<crate::PlaybackFrame>,
 	reference: Capture,
-	frame: Frame,
+	frame: StereoFrame,
 	index: usize,
-	previous: f32,
-	next: f32,
+	previous: [f32; 2],
+	next: [f32; 2],
 	phase: f64,
 	step: f64,
 	rate: u32,
@@ -1208,10 +1285,16 @@ impl Playback {
 			let gain = f32::from(gate.output_gain.load(Ordering::Relaxed)) / 100.0;
 			for (n, frame) in data.chunks_mut(channels).enumerate() {
 				let at = at + Duration::from_secs_f64(n as f64 / f64::from(self.rate));
-				let sample = amplify(self.sample_at(Some(at)), gain);
-				frame.fill(T::from_sample(sample));
+				let [left, right] = self.sample_at(Some(at)).map(|sample| amplify(sample, gain));
+				let middle = (left + right) / 2.0;
+				// Mono devices and channels beyond the front pair play both sides.
+				frame.fill(T::from_sample(middle));
+				if let [first, second, ..] = frame {
+					*first = T::from_sample(left);
+					*second = T::from_sample(right);
+				}
 				// Reference actual output, including gain, underrun silence and resampling.
-				self.reference.sample(sample);
+				self.reference.sample(middle);
 			}
 		}
 		if gate.diagnostics {
@@ -1235,10 +1318,10 @@ impl Playback {
 			gaps: [0; 2],
 			input,
 			reference: Capture::new(rate, reference),
-			frame: [0.0; 960],
+			frame: [0.0; 1920],
 			index: 960,
-			previous: 0.0,
-			next: 0.0,
+			previous: [0.0; 2],
+			next: [0.0; 2],
 			phase: 1.0,
 			step: 48_000.0 / f64::from(rate),
 			rate,
@@ -1253,13 +1336,13 @@ impl Playback {
 		self.reference.reset();
 		self.frame.fill(0.0);
 		self.index = 960;
-		self.previous = 0.0;
-		self.next = 0.0;
+		self.previous = [0.0; 2];
+		self.next = [0.0; 2];
 		self.phase = 1.0;
 	}
-	fn pull(&mut self, at: Option<Instant>) -> f32 {
+	fn pull(&mut self, at: Option<Instant>) -> [f32; 2] {
 		if self.index == 960 {
-			self.frame = [0.0; 960];
+			self.frame = [0.0; 1920];
 			for _ in 0..8 {
 				let Ok(frame) = self.input.pop() else {
 					self.gaps[0] += 1;
@@ -1287,25 +1370,30 @@ impl Playback {
 			}
 			self.index = 0;
 		}
-		let value = self.frame[self.index];
+		let pair = [self.frame[self.index * 2], self.frame[self.index * 2 + 1]];
 		self.index += 1;
-		if value.is_finite() {
-			value.clamp(-1.0, 1.0)
-		} else {
-			0.0
-		}
+		pair.map(|value| {
+			if value.is_finite() {
+				value.clamp(-1.0, 1.0)
+			} else {
+				0.0
+			}
+		})
 	}
+	/// Left channel of the next output sample.
 	#[cfg(test)]
 	fn sample(&mut self) -> f32 {
-		self.sample_at(None)
+		self.sample_at(None)[0]
 	}
-	fn sample_at(&mut self, at: Option<Instant>) -> f32 {
+	fn sample_at(&mut self, at: Option<Instant>) -> [f32; 2] {
 		while self.phase >= 1.0 {
 			self.previous = self.next;
 			self.next = self.pull(at);
 			self.phase -= 1.0;
 		}
-		let value = self.previous + (self.next - self.previous) * self.phase as f32;
+		let phase = self.phase as f32;
+		let value =
+			std::array::from_fn(|c| self.previous[c] + (self.next[c] - self.previous[c]) * phase);
 		self.phase += self.step;
 		value
 	}
@@ -1614,7 +1702,7 @@ mod tests {
 		assert!(audio.gate.acknowledge(revision));
 		assert!(audio.is_ready() && audio.gate.playback());
 		assert!(!audio.gate.capture());
-		let (send, mut received) = rtrb::RingBuffer::new(8);
+		let (send, mut received) = rtrb::RingBuffer::<Frame>::new(8);
 		let mut capture = Capture::new(48_000, send);
 		capture.process(&[0.25_f32; 961], 1, &audio.gate);
 		assert!(received.pop().is_err());
@@ -1646,7 +1734,7 @@ mod tests {
 			audio.set_gain(percent, percent);
 			for sample in [0.75_f32, -0.75] {
 				let expected = expected * sample.signum();
-				let (send, mut receive) = rtrb::RingBuffer::new(8);
+				let (send, mut receive) = rtrb::RingBuffer::<Frame>::new(8);
 				let mut capture = Capture::new(48_000, send);
 				capture.process(&[sample; 961], 1, &audio.gate);
 				assert!(receive.pop().unwrap().iter().all(|s| *s == sample));
@@ -1664,7 +1752,7 @@ mod tests {
 			}
 		}
 		for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-			let (send, mut receive) = rtrb::RingBuffer::new(8);
+			let (send, mut receive) = rtrb::RingBuffer::<Frame>::new(8);
 			let mut capture = Capture::new(48_000, send);
 			capture.process(&[invalid; 961], 1, &audio.gate);
 			assert_eq!(receive.pop().unwrap(), [0.0; 960]);
@@ -1680,7 +1768,7 @@ mod tests {
 	#[test]
 	fn runtime_gain_updates_preserve_gates_and_discard_buffered_audio() {
 		let audio = audio_without_devices();
-		let (capture_send, mut captured) = rtrb::RingBuffer::new(8);
+		let (capture_send, mut captured) = rtrb::RingBuffer::<Frame>::new(8);
 		let mut capture = Capture::new(48_000, capture_send);
 		let (mut playback_send, playback_receive) = rtrb::RingBuffer::new(8);
 		let mut playback = Playback::new(48_000, playback_receive, rtrb::RingBuffer::new(8).0);
@@ -1755,7 +1843,7 @@ mod tests {
 		gate.deafened.store(true, Ordering::Release);
 		assert!(!gate.playback());
 		for rate in [44_100, 48_000, 96_000] {
-			let (send, mut receive) = rtrb::RingBuffer::new(8);
+			let (send, mut receive) = rtrb::RingBuffer::<Frame>::new(8);
 			let mut capture = Capture::new(rate, send);
 			let mut count = 0;
 			for _ in 0..rate {
@@ -1778,6 +1866,48 @@ mod tests {
 		}
 		playback.reset();
 		assert_eq!(playback.sample(), 0.0);
+	}
+
+	/// Left and right must not swap or blend between a stereo device and the rings; mono
+	/// consumers and other speaker layouts get the average.
+	#[test]
+	fn stereo_devices_keep_channels_apart_and_other_layouts_fold_down() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		assert!(
+			audio
+				.gate
+				.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+		);
+		let device: Vec<f32> = (0..961).flat_map(|_| [0.5, -0.25]).collect();
+		let (send, mut receive) = rtrb::RingBuffer::<StereoFrame>::new(8);
+		Capture::new(48_000, send).process(&device, 2, &audio.gate);
+		let captured = receive.pop().unwrap();
+		assert!(
+			captured
+				.as_chunks::<2>()
+				.0
+				.iter()
+				.all(|pair| *pair == [0.5, -0.25])
+		);
+		let (send, mut receive) = rtrb::RingBuffer::<Frame>::new(8);
+		Capture::new(48_000, send).process(&device, 2, &audio.gate);
+		assert_eq!(receive.pop().unwrap(), [0.125; 960]);
+		assert_eq!(narrow(&captured), [0.125; 960]);
+
+		let (mut send, receive) = rtrb::RingBuffer::new(8);
+		send.push(captured.into()).unwrap();
+		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
+		// The first output frame starts the interpolation from silence.
+		let mut stereo = [0.0_f32; 4];
+		playback.render(&mut stereo, 2, &audio.gate);
+		assert_eq!(stereo[2..], [0.5, -0.25]);
+		let mut surround = [0.0_f32; 6];
+		playback.render(&mut surround, 6, &audio.gate);
+		assert_eq!(surround, [0.5, -0.25, 0.125, 0.125, 0.125, 0.125]);
+		let mut mono = [0.0_f32; 2];
+		playback.render(&mut mono, 1, &audio.gate);
+		assert_eq!(mono, [0.125; 2]);
 	}
 
 	#[test]
@@ -1927,13 +2057,13 @@ mod tests {
 		let second = Arc::new(crate::presentation::Clock::default());
 		let now = Instant::now();
 		let stream = |clock: &Arc<crate::presentation::Clock>, sample| crate::PlaybackFrame {
-			samples: [sample; 960],
+			samples: [sample; 1920],
 			presentation: Some(clock.stamp(now)),
 			second_presentation: None,
 			mixed: false,
 		};
 		let frame = crate::PlaybackFrame::mix(
-			Some([0.125; 960]),
+			Some([0.125; 1920]),
 			[stream(&first, 0.25), stream(&second, 0.5)],
 		)
 		.unwrap();
@@ -1941,7 +2071,7 @@ mod tests {
 		send.push(frame).unwrap();
 		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
 		let played_at = now + Duration::from_millis(70);
-		assert_eq!(playback.pull(Some(played_at)), 0.875);
+		assert_eq!(playback.pull(Some(played_at)), [0.875; 2]);
 		for clock in [first, second] {
 			assert_eq!(clock.stamp(now).deadline(played_at), played_at);
 		}
@@ -1952,28 +2082,28 @@ mod tests {
 		let clock = Arc::new(crate::presentation::Clock::default());
 		let now = Instant::now();
 		let stream = || crate::PlaybackFrame {
-			samples: [0.3; 960],
+			samples: [0.3; 1920],
 			presentation: Some(clock.stamp(now)),
 			mixed: false,
 			second_presentation: None,
 		};
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
-		let mixed = crate::PlaybackFrame::mix(Some([0.2; 960]), Some(stream())).unwrap();
+		let mixed = crate::PlaybackFrame::mix(Some([0.2; 1920]), Some(stream())).unwrap();
 		let stale = stream();
 		send.push(mixed).unwrap();
 		clock.reset();
 		// An already stale stream must not contaminate a new call frame either.
-		let call = crate::PlaybackFrame::mix(Some([0.2; 960]), Some(stale.clone())).unwrap();
+		let call = crate::PlaybackFrame::mix(Some([0.2; 1920]), Some(stale.clone())).unwrap();
 		assert!(call.samples.iter().all(|sample| *sample == 0.2));
 		assert!(call.presentation.is_none());
 		send.push(stale).unwrap();
 		send.push(call).unwrap();
 		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
 		for _ in 0..960 {
-			assert_eq!(playback.pull(Some(now)), 0.5);
+			assert_eq!(playback.pull(Some(now)), [0.5; 2]);
 		}
 		for _ in 0..960 {
-			assert_eq!(playback.pull(Some(now)), 0.2);
+			assert_eq!(playback.pull(Some(now)), [0.2; 2]);
 		}
 		assert_eq!(playback.gaps, [0, 1]);
 		// Invalidated timing metadata cannot move the new stream's output clock.
@@ -1994,7 +2124,7 @@ mod tests {
 		send.push(crate::PlaybackFrame {
 			mixed: false,
 			second_presentation: None,
-			samples: [0.2; 960],
+			samples: [0.2; 1920],
 			presentation: Some(clock.stamp(now)),
 		})
 		.unwrap();
@@ -2012,7 +2142,7 @@ mod tests {
 		send.push(crate::PlaybackFrame {
 			mixed: false,
 			second_presentation: None,
-			samples: [0.8; 960],
+			samples: [0.8; 1920],
 			presentation: Some(clock.stamp(now)),
 		})
 		.unwrap();

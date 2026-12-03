@@ -3623,3 +3623,17 @@ Speculative reads do not wait for occupied admission. Cancellation releases a
 reservation, and security stops wake admission/cooldown waiters before dispatch.
 A solved verification is rechecked for expiry after both waits, before submission.
 There are no new writes, retries, persistence, telemetry or proxy-routing changes.
+
+### Stereo call audio — December 3, 2026
+
+Received call and watched-stream audio is decoded and played in stereo; a mono Opus packet
+plays on both channels. This is local decoding of the documented Opus payload and changes no
+wire behavior.
+
+With the Studio input profile (no suppression, echo cancellation, automatic gain or
+sensitivity gate) and a two-channel microphone, the outgoing Opus stream carries both
+channels: Opus chooses the channel count at the channel bitrate, and Maximum forces stereo
+as before. Every other profile still sends the mono capture. Stereo-coded packets were
+already sent by Maximum. That the voice server forwards them unchanged and that official
+clients play a normal-user stereo microphone in stereo is **unverified**; synthetic tests
+cover local encoding, decoding and channel order only.

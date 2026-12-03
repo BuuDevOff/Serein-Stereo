@@ -9,12 +9,19 @@ const EXPECTED_LOSS_PERCENT: i32 = 10;
 pub(crate) struct Encoding {
 	quality: MicrophoneQuality,
 	bitrate: u32,
+	/// The capture carries two distinct channels.
+	stereo: bool,
 }
 impl Encoding {
-	pub(crate) fn new(quality: MicrophoneQuality, channel_bitrate: Option<u32>) -> Self {
+	pub(crate) fn new(
+		quality: MicrophoneQuality,
+		channel_bitrate: Option<u32>,
+		stereo: bool,
+	) -> Self {
 		Self {
 			quality,
 			bitrate: quality.bitrate(channel_bitrate),
+			stereo,
 		}
 	}
 
@@ -37,13 +44,16 @@ impl Encoding {
 		encoder
 			.set_signal(if maximum { Signal::Music } else { Signal::Auto })
 			.map_err(|_| "Opus signal configuration failed")?;
-		// Capture is mono. Dual-mono stereo only pays off at the maximum rate.
+		// Mono capture as stereo only pays off at the maximum rate. A stereo capture leaves the
+		// choice to Opus, which keeps both channels unless the bitrate is too low for them.
 		encoder
-			.set_force_channels(Some(if maximum {
-				Channels::Stereo
+			.set_force_channels(if maximum {
+				Some(Channels::Stereo)
+			} else if self.stereo {
+				None
 			} else {
-				Channels::Mono
-			}))
+				Some(Channels::Mono)
+			})
 			.map_err(|_| "Opus channel configuration failed")?;
 		encoder
 			.set_inband_fec(!maximum)
@@ -90,23 +100,42 @@ mod tests {
 
 	#[test]
 	fn channel_mode_sends_mono_near_the_channel_rate_and_maximum_keeps_stereo_cbr() {
-		let channel = packet(Encoding::new(MicrophoneQuality::Channel, Some(64_000)));
+		let channel = packet(Encoding::new(
+			MicrophoneQuality::Channel,
+			Some(64_000),
+			false,
+		));
 		assert_eq!(
 			opus2::packet::get_nb_channels(&channel).unwrap(),
 			Channels::Mono
 		);
 		// 64 kb/s is 160 bytes per 20 ms frame; constrained VBR stays well below the maximum.
 		assert!(channel.len() < 400, "{} bytes", channel.len());
-		let maximum = packet(Encoding::new(MicrophoneQuality::Maximum, Some(64_000)));
+		let maximum = packet(Encoding::new(
+			MicrophoneQuality::Maximum,
+			Some(64_000),
+			false,
+		));
 		assert_eq!(
 			opus2::packet::get_nb_channels(&maximum).unwrap(),
 			Channels::Stereo
 		);
 		assert_eq!(maximum.len(), 1275);
+		// A stereo capture keeps both channels at the channel's own bitrate.
+		let stereo = packet(Encoding::new(
+			MicrophoneQuality::Channel,
+			Some(64_000),
+			true,
+		));
+		assert_eq!(
+			opus2::packet::get_nb_channels(&stereo).unwrap(),
+			Channels::Stereo
+		);
+		assert!(stereo.len() < 400, "{} bytes", stereo.len());
 		// Peers decode either form with the same stereo or mono decoder.
 		let mut decoder = Decoder::new(48_000, Channels::Mono).unwrap();
 		let mut out = [0.0; 960];
-		for packet in [channel, maximum] {
+		for packet in [channel, maximum, stereo] {
 			assert_eq!(decoder.decode_float(&packet, &mut out, false).unwrap(), 960);
 		}
 	}
@@ -125,10 +154,26 @@ mod tests {
 			}
 			packets
 		};
-		let low = step(Encoding::new(MicrophoneQuality::Channel, Some(32_000)));
-		let high = step(Encoding::new(MicrophoneQuality::Channel, Some(128_000)));
-		let maximum = step(Encoding::new(MicrophoneQuality::Maximum, Some(128_000)));
-		let back = step(Encoding::new(MicrophoneQuality::Channel, Some(64_000)));
+		let low = step(Encoding::new(
+			MicrophoneQuality::Channel,
+			Some(32_000),
+			false,
+		));
+		let high = step(Encoding::new(
+			MicrophoneQuality::Channel,
+			Some(128_000),
+			false,
+		));
+		let maximum = step(Encoding::new(
+			MicrophoneQuality::Maximum,
+			Some(128_000),
+			false,
+		));
+		let back = step(Encoding::new(
+			MicrophoneQuality::Channel,
+			Some(64_000),
+			false,
+		));
 
 		for packet in low.iter().chain(&high).chain(&back) {
 			assert_eq!(
@@ -153,15 +198,21 @@ mod tests {
 		assert!(average(&back) < 400, "{} bytes", average(&back));
 	}
 
+	/// Dropping the `libopus_sys` patch would silently link the binding's older bundled codec.
+	#[test]
+	fn the_vendored_libopus_release_is_linked() {
+		assert!(opus2::version().contains("1.6.1"), "{}", opus2::version());
+	}
+
 	#[test]
 	fn a_known_channel_bitrate_changes_the_encoding() {
 		assert_ne!(
-			Encoding::new(MicrophoneQuality::Channel, None),
-			Encoding::new(MicrophoneQuality::Channel, Some(96_000))
+			Encoding::new(MicrophoneQuality::Channel, None, false),
+			Encoding::new(MicrophoneQuality::Channel, Some(96_000), false)
 		);
 		assert_eq!(
-			Encoding::new(MicrophoneQuality::Maximum, None),
-			Encoding::new(MicrophoneQuality::Maximum, Some(96_000))
+			Encoding::new(MicrophoneQuality::Maximum, None, false),
+			Encoding::new(MicrophoneQuality::Maximum, Some(96_000), false)
 		);
 	}
 }

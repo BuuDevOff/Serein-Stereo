@@ -1,5 +1,5 @@
 //! One bounded decoder and reorder window per authenticated remote speaker.
-use crate::{Frame, crypto::MAX_PARTICIPANTS, jitter::Jitter};
+use crate::{StereoFrame, crypto::MAX_PARTICIPANTS, jitter::Jitter};
 use opus2::{Channels, Decoder};
 
 struct Speaker {
@@ -7,7 +7,8 @@ struct Speaker {
 	ssrc: u32,
 	decoder: Decoder,
 	jitter: Jitter,
-	pcm: Box<[f32; 5760]>,
+	/// Interleaved stereo; `offset` and `length` count samples, two per frame.
+	pcm: Box<[f32; 11_520]>,
 	offset: usize,
 	length: usize,
 	activity: u8,
@@ -39,10 +40,11 @@ impl Mixer {
 		self.speakers.push(Speaker {
 			user,
 			ssrc,
-			decoder: Decoder::new(48_000, Channels::Mono)
+			// A stereo decoder plays mono packets on both channels.
+			decoder: Decoder::new(48_000, Channels::Stereo)
 				.map_err(|_| "Opus decoder initialization failed")?,
 			jitter: Jitter::default(),
-			pcm: Box::new([0.0; 5760]),
+			pcm: Box::new([0.0; 11_520]),
 			offset: 0,
 			length: 0,
 			activity: 0,
@@ -80,11 +82,11 @@ impl Mixer {
 	}
 	/// Mix one 20ms frame, preserving up to 120ms packets without bursting playback queues.
 	#[cfg(test)]
-	pub fn pop(&mut self) -> (Option<Frame>, bool) {
+	pub fn pop(&mut self) -> (Option<StereoFrame>, bool) {
 		self.pop_with_volumes(&[])
 	}
-	pub fn pop_with_volumes(&mut self, volumes: &[(u64, u16)]) -> (Option<Frame>, bool) {
-		let mut output = [0.0; 960];
+	pub fn pop_with_volumes(&mut self, volumes: &[(u64, u16)]) -> (Option<StereoFrame>, bool) {
+		let mut output = [0.0; 1920];
 		let mut active = false;
 		let mut heard = false;
 		for speaker in &mut self.speakers {
@@ -115,6 +117,7 @@ impl Mixer {
 							.get_last_packet_duration()
 							.unwrap_or(960)
 							.clamp(120, 5760) as usize
+							* 2
 					} else {
 						speaker.pcm.len()
 					};
@@ -126,7 +129,7 @@ impl Mixer {
 						continue;
 					};
 					speaker.offset = 0;
-					speaker.length = length;
+					speaker.length = length * 2;
 					heard |= !opus.is_empty() && opus != davey::OPUS_SILENCE_PACKET;
 				}
 				let count = (output.len() - filled).min(speaker.length - speaker.offset);
@@ -136,7 +139,8 @@ impl Mixer {
 				{
 					if sample.is_finite() {
 						*mixed += sample * gain;
-						energy += sample * sample;
+						// Halved so a mono voice measures the same on two channels.
+						energy += sample * sample * 0.5;
 					}
 				}
 				speaker.offset += count;
@@ -156,6 +160,7 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::Frame;
 	use opus2::{Application, Encoder};
 	fn opus(frequency: f32) -> Vec<u8> {
 		let mut encoder = Encoder::new(48_000, Channels::Mono, Application::Voip).unwrap();
@@ -189,7 +194,7 @@ mod tests {
 		let b = bob.pop().0.unwrap();
 		assert!(a.iter().any(|s| s.abs() > 0.01));
 		assert!(b.iter().any(|s| s.abs() > 0.01));
-		for i in 0..960 {
+		for i in 0..1920 {
 			assert!((mixed[i] - (a[i] + b[i]).clamp(-1.0, 1.0)).abs() < 0.0001);
 		}
 		together.remove(1);
@@ -201,6 +206,39 @@ mod tests {
 		}
 		assert!(together.announce(65, 165).is_err());
 		assert_eq!(together.speakers.len(), 63);
+
+		// A stereo packet keeps its channels apart: sound on the left stays on the left.
+		let mut mixer = Mixer::default();
+		mixer.announce(1, 11).unwrap();
+		let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio).unwrap();
+		let left_only: crate::StereoFrame = std::array::from_fn(|i| {
+			if i % 2 == 0 {
+				((i / 2) as f32 * 0.05).sin() * 0.3
+			} else {
+				0.0
+			}
+		});
+		let mut encoded = [0; 1275];
+		for sequence in 0..6 {
+			let length = encoder.encode_float(&left_only, &mut encoded).unwrap();
+			mixer.push(11, sequence, encoded[..length].to_vec());
+		}
+		let mut energy = [0.0f32; 2];
+		for _ in 0..8 {
+			for pair in mixer
+				.pop()
+				.0
+				.iter()
+				.flat_map(|frame| frame.as_chunks::<2>().0)
+			{
+				energy[0] += pair[0] * pair[0];
+				energy[1] += pair[1] * pair[1];
+			}
+		}
+		assert!(
+			energy[0] > 1.0 && energy[1] < energy[0] / 100.0,
+			"{energy:?}"
+		);
 
 		{
 			let mut mixer = Mixer::default();
@@ -218,7 +256,7 @@ mod tests {
 				for speaker in &mut mixer.speakers {
 					speaker.pcm.fill(speaker.user as f32 * 0.1);
 					speaker.offset = 0;
-					speaker.length = 960;
+					speaker.length = 1920;
 				}
 				let frame = mixer.pop_with_volumes(&volumes).0.unwrap();
 				assert!(
@@ -277,12 +315,13 @@ mod tests {
 				}
 				if let Some(frame) = mixer.pop().0 {
 					played += 1;
-					for actual in frame {
+					for pair in frame.as_chunks::<2>().0 {
 						let expected = expected
 							.pop_front()
 							.expect("playout cannot outrun received PCM");
+						// A mono packet plays identically on both channels.
 						assert!(
-							(actual - expected).abs() < 0.0001,
+							pair.iter().all(|actual| (actual - expected).abs() < 0.0001),
 							"duration={samples} tick={tick}"
 						);
 					}
@@ -302,7 +341,8 @@ mod tests {
 			mixer.announce(1, 11).unwrap();
 			let mut encoder = Encoder::new(48_000, Channels::Mono, Application::Audio).unwrap();
 			encoder.set_bitrate(opus2::Bitrate::Bits(32_000)).unwrap();
-			let mut reference = Decoder::new(48_000, Channels::Mono).unwrap();
+			// Concealment depends on the decoder's channel count, so compare like with like.
+			let mut reference = Decoder::new(48_000, Channels::Stereo).unwrap();
 			let mut expected = Vec::new();
 			for sequence in 0..4 {
 				let mut encoded = [0; 1275];
@@ -318,7 +358,7 @@ mod tests {
 						.combine(&[&packet, &packet], &mut encoded)
 						.unwrap();
 				}
-				let mut decoded = vec![0.0; samples];
+				let mut decoded = vec![0.0; samples * 2];
 				let packet = if sequence == 1 {
 					&[][..]
 				} else {
@@ -335,7 +375,7 @@ mod tests {
 			}
 			assert!(mixer.pop().0.is_none());
 			assert!(mixer.pop().0.is_none());
-			for expected in expected.as_chunks::<960>().0 {
+			for expected in expected.as_chunks::<1920>().0 {
 				let frame = mixer.pop().0.expect("one 20ms frame per playout tick");
 				for (actual, expected) in frame.iter().zip(expected) {
 					assert!(

@@ -1038,7 +1038,7 @@ the UI copies it for GPU colour conversion. No live media was used to establish 
 
 Service-confirmed DM ringing retains at most 64 calls × 64 recipient IDs (32 KiB ID storage plus bounded vector metadata), alongside the existing call roster. It is session-only and clears on call deletion, access loss, fresh resync and disconnect. Targeted ringing adds one fixed-size pending UI action and one cancellable HTTP task, with no retries or persisted history. The dispatcher reuses a navigation-limited private-channel map, retaining at most 63 recipient IDs and 512 allocated ID bytes per channel for membership checks; no directory fetch is added. A coalesced revision invalidates pending actions when membership changes.
 
-Voice introduces no application audio files, recordings or voice-key store. Device preferences are saved locally as described above. Voice tokens/session IDs use redacted, zeroizing buffers and never enter SQLite or diagnostics; DAVE identities are regenerated for a new call. Eight-frame PCM queues, bounded Opus packets and one bounded decoder/jitter/PCM working set per remote speaker (up to 63) are transient media allocations, not disk caches. Guild voice rosters are session-only with 4,096-entry and 1 MiB budgets; they are never persisted. Upstream cryptographic tracing is compiled out. Audio-device shutdown is fenced before another device session starts. Synthetic crypto, transport and device-free capture-gate tests passed; actual audio-driver/permission artifacts and process writes during a physical call have not been traced. OS microphone permissions and driver behavior are outside Serein's cache-clearing guarantee.
+Voice introduces no application audio files, recordings or voice-key store. Device preferences are saved locally as described above. Voice tokens/session IDs use redacted, zeroizing buffers and never enter SQLite or diagnostics; DAVE identities are regenerated for a new call. Eight-frame PCM queues (stereo since December 3, 2026: 7,680 bytes per 20 ms frame), bounded Opus packets and one bounded decoder/jitter/PCM working set per remote speaker (up to 63; 46,080 bytes of stereo PCM each) are transient media allocations, not disk caches. Guild voice rosters are session-only with 4,096-entry and 1 MiB budgets; they are never persisted. Upstream cryptographic tracing is compiled out. Audio-device shutdown is fenced before another device session starts. Synthetic crypto, transport and device-free capture-gate tests passed; actual audio-driver/permission artifacts and process writes during a physical call have not been traced. OS microphone permissions and driver behavior are outside Serein's cache-clearing guarantee.
 
 The optional READY voice-user lookup and per-snapshot/passive-update member lookup each admit
 at most 4,096 unique nonzero users / 1 MiB of estimated model storage, checking before insertion.
@@ -1210,9 +1210,9 @@ at most 16 transient source-statistics entries and 384 report-block bytes per on
 send. Backpressure retries retain the existing access unit rather than another copy.
 
 Watched-stream audio retains at most 128 compressed Opus packets (1,275 bytes each,
-exact-sized allocations) and one 5,760-sample mono PCM buffer per source, at most 16
-sources: 2,979,840 bytes of retained payload/PCM plus bounded metadata and codec state.
-One stack scratch buffer of 965 samples bounds rate adjustment; at most nine packets
+exact-sized allocations) and one 120 ms stereo PCM buffer (11,520 samples) per source, at
+most 16 sources: 3,348,480 bytes of retained payload/PCM plus bounded metadata and codec state.
+One stack scratch buffer of 965 stereo frames bounds rate adjustment; at most nine packets
 are decoded per source per 20 ms tick. Missing input has at most three concealment
 operations before silence/idle recovery. The 60–240 ms adaptive target fits the packet
 budget even at 2.5 ms packetization; a forward media gap over 500 ms restarts the queue.

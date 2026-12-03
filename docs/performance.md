@@ -1054,7 +1054,8 @@ Resource limits: repair 512 sequence positions / 512 KiB per source (16 sources)
 presentation queue 64 pictures / 8 MiB, decoder handoff 16 pictures / 16 MiB, Linux native input
 four units, native decode-age budget 150 ms. Watched audio retains at most 128 compressed
 packets and 5,760 mono PCM samples per source (16 sources; 2,979,840 payload/PCM bytes), plus a
-965-sample stack scratch. Correlation keeps at most 16 tags per decoder until output or
+965-sample stack scratch (stereo since December 3, 2026: 11,520 samples per source,
+3,348,480 bytes, and a 965-frame scratch). Correlation keeps at most 16 tags per decoder until output or
 replacement. UI pending/latest planes share an eight-pending-picture / 128-MiB
 allocated-capacity budget. Existing bounded
 PCM channels remain; the stream/call bridge pending cap increases from two to eight frames

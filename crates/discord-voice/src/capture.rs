@@ -1,15 +1,18 @@
 //! Pace callback batches into 20 ms packets without discarding normal speech.
-use crate::Frame;
 use std::sync::mpsc::Receiver;
 
-#[derive(Default)]
-pub(crate) struct CapturePacer {
+pub(crate) struct CapturePacer<Frame> {
 	// One frame of lookahead absorbs callback/worker jitter. The input channel
-	// remains capped at eight frames: at most nine frames / 34,560 PCM bytes total.
+	// remains capped at eight frames: at most nine stereo frames / 69,120 PCM bytes total.
 	pending: Option<Frame>,
 }
+impl<Frame> Default for CapturePacer<Frame> {
+	fn default() -> Self {
+		Self { pending: None }
+	}
+}
 
-impl CapturePacer {
+impl<Frame> CapturePacer<Frame> {
 	/// Local detection while alone: consume audio without retaining it for transmission.
 	pub fn preview(&mut self, input: &Receiver<Frame>) -> Option<Frame> {
 		self.pending = None;

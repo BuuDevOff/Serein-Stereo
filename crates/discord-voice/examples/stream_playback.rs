@@ -41,11 +41,11 @@ pub(crate) fn main() {
 	}
 	assert_eq!(
 		audio.next(&receive, 50, true, false).unwrap().samples,
-		[0.05; 960]
+		[0.05; 1920]
 	);
 	assert_eq!(
 		audio.next(&receive, 200, true, false).unwrap().samples,
-		[0.4; 960]
+		[0.4; 1920]
 	);
 	for _ in 0..6 {
 		assert!(audio.next(&receive, 100, true, false).is_some());
@@ -61,7 +61,7 @@ pub(crate) fn main() {
 	}
 	assert_eq!(
 		audio.next(&receive, 100, true, false).unwrap().samples,
-		[0.0; 960]
+		[0.0; 1920]
 	);
 
 	let mut video = video_receive::Receivers::default();

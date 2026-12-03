@@ -113,7 +113,7 @@ mod tests {
 		let mut playout = Playout::default();
 		for _ in 0..3 {
 			send.send(PlaybackFrame {
-				samples: [0.8; 960],
+				samples: [0.8; 1920],
 				presentation: Some(clock.stamp(std::time::Instant::now())),
 				mixed: false,
 				second_presentation: None,

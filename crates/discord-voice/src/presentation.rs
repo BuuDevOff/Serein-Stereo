@@ -126,11 +126,19 @@ impl Presentation {
 	}
 }
 
+/// 20 ms of 48 kHz interleaved left/right PCM: playback and unprocessed stereo capture.
+pub type StereoFrame = [f32; 1920];
+/// Repeat mono samples on both channels.
+pub(crate) fn widen(mono: &crate::Frame) -> StereoFrame {
+	std::array::from_fn(|index| mono[index / 2])
+}
+
 /// A normal call frame has no stream timestamp. A watched frame keeps its timestamp
 /// while mixed with the call, queued to the device and resampled for its output rate.
 #[derive(Clone, Debug)]
 pub struct PlaybackFrame {
-	pub samples: crate::Frame,
+	/// Interleaved left/right samples.
+	pub samples: StereoFrame,
 	pub presentation: Option<Presentation>,
 	pub(crate) second_presentation: Option<Presentation>,
 	// Stream invalidation must not discard any other audio already mixed in.
@@ -138,7 +146,7 @@ pub struct PlaybackFrame {
 }
 impl PlaybackFrame {
 	pub(crate) fn mix(
-		call: Option<crate::Frame>,
+		call: Option<StereoFrame>,
 		streams: impl IntoIterator<Item = Self>,
 	) -> Option<Self> {
 		let mut mixed = call.map(Self::from);
@@ -172,7 +180,12 @@ impl PlaybackFrame {
 	}
 }
 impl From<crate::Frame> for PlaybackFrame {
-	fn from(samples: crate::Frame) -> Self {
+	fn from(mono: crate::Frame) -> Self {
+		widen(&mono).into()
+	}
+}
+impl From<StereoFrame> for PlaybackFrame {
+	fn from(samples: StereoFrame) -> Self {
 		Self {
 			samples,
 			presentation: None,

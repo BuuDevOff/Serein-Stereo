@@ -1,6 +1,6 @@
 //! Timestamp-preserving audio for a watched stream, separate from normal call mixing.
 //! Bounded compressed reordering and one Opus packet of PCM per announced source.
-use crate::{Frame, stream_sync::Sync, video_receive::MAX_SOURCES};
+use crate::{StereoFrame, stream_sync::Sync, video_receive::MAX_SOURCES};
 use opus2::{Channels, Decoder};
 use std::time::Instant;
 
@@ -26,7 +26,8 @@ struct Source {
 	next: Option<u16>,
 	latest: Option<(u16, u32)>,
 	cursor: Option<u32>,
-	pcm: Box<[f32; 5760]>,
+	/// Interleaved stereo; `offset` and `length` count frames, as RTP timestamps do.
+	pcm: Box<[f32; 11_520]>,
 	pcm_timestamp: u32,
 	offset: usize,
 	length: usize,
@@ -119,7 +120,7 @@ impl Source {
 			opus: opus.into_boxed_slice(),
 		});
 	}
-	fn pop(&mut self, clock: &mut Sync, now: Instant) -> Option<Frame> {
+	fn pop(&mut self, clock: &mut Sync, now: Instant) -> Option<StereoFrame> {
 		let timestamp = self.cursor?;
 		let deadline = clock.deadline(self.user, self.ssrc, 48_000, timestamp, now);
 		let target = clock.target(self.ssrc);
@@ -148,7 +149,7 @@ impl Source {
 		self.stats[4] += adjustment.max(0) as u64;
 		self.stats[5] += (-adjustment).max(0) as u64;
 		let wanted = (960 + adjustment) as usize;
-		let mut frame = [0.0; 965];
+		let mut frame = [0.0; 965 * 2];
 		let mut filled = 0usize;
 		let mut decoded = 0;
 		while filled < wanted {
@@ -170,7 +171,7 @@ impl Source {
 					self.pcm_timestamp = cursor;
 					self.length = self
 						.decoder
-						.decode_float(&[], &mut self.pcm[..count], false)
+						.decode_float(&[], &mut self.pcm[..count * 2], false)
 						.inspect_err(|_| self.stats[2] += 1)
 						.unwrap_or(0);
 					self.stats[1] += self.length as u64;
@@ -210,8 +211,8 @@ impl Source {
 			}
 			self.offset += ((-i64::from(delta)) as usize).min(self.length - self.offset);
 			let count = (self.length - self.offset).min(wanted - filled);
-			frame[filled..filled + count]
-				.copy_from_slice(&self.pcm[self.offset..self.offset + count]);
+			frame[filled * 2..(filled + count) * 2]
+				.copy_from_slice(&self.pcm[self.offset * 2..(self.offset + count) * 2]);
 			self.offset += count;
 			filled += count;
 		}
@@ -224,10 +225,11 @@ impl Source {
 		}
 		self.cursor = Some(timestamp.wrapping_add(wanted as u32));
 		let output = std::array::from_fn(|i| {
-			let position = i as f32 * wanted as f32 / 960.0;
-			let left = position as usize;
-			let right = (left + 1).min(wanted - 1);
-			frame[left] + (frame[right] - frame[left]) * position.fract()
+			let channel = i % 2;
+			let position = (i / 2) as f32 * wanted as f32 / 960.0;
+			let earlier = frame[position as usize * 2 + channel];
+			let later = frame[(position as usize + 1).min(wanted - 1) * 2 + channel];
+			earlier + (later - earlier) * position.fract()
 		});
 		self.presentation = clock.audio_frame(self.user, self.ssrc, timestamp, now);
 		Some(output)
@@ -280,13 +282,14 @@ impl Audio {
 			presentation: None,
 			user,
 			ssrc,
-			decoder: Decoder::new(48_000, Channels::Mono)
+			// Shared system audio is stereo; a mono packet plays on both channels.
+			decoder: Decoder::new(48_000, Channels::Stereo)
 				.map_err(|_| "Stream audio decoder initialization failed")?,
 			packets: Vec::new(),
 			next: None,
 			latest: None,
 			cursor: None,
-			pcm: Box::new([0.0; 5760]),
+			pcm: Box::new([0.0; 11_520]),
 			pcm_timestamp: 0,
 			offset: 0,
 			length: 0,
@@ -322,11 +325,11 @@ impl Audio {
 		}
 	}
 	#[cfg(test)]
-	pub fn pop(&mut self, clock: &mut Sync, now: Instant) -> Option<Frame> {
+	pub fn pop(&mut self, clock: &mut Sync, now: Instant) -> Option<StereoFrame> {
 		self.pop_timed(clock, now).map(|frame| frame.samples)
 	}
 	pub fn pop_timed(&mut self, clock: &mut Sync, now: Instant) -> Option<crate::PlaybackFrame> {
-		let mut output = [0.0; 960];
+		let mut output = [0.0; 1920];
 		let mut heard = false;
 		let mut presentation = None;
 		for source in &mut self.sources {

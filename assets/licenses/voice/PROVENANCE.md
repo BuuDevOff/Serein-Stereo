@@ -1,5 +1,13 @@
 # Voice dependency license provenance
 
+December 3, 2026 codec update: the build now compiles libopus 1.6.1 from
+`vendor/libopus_sys/opus` through the unchanged `libopus_sys` 0.3.3 binding; see
+[SEREIN-PATCH.md](../../../vendor/libopus_sys/SEREIN-PATCH.md) for provenance and omitted files.
+`libopus_sys-opus-COPYING.txt` is byte-identical to the 1.6.1 release's `COPYING` (same
+SHA-256 as listed below). The 1.6.1 release tree has no `LICENSE_PLEASE_READ.txt`; the copy
+from the binding's earlier bundle is kept. The release tree was owner-supplied and has not
+been checked against the upstream archive checksum.
+
 September 15, 2026 stream-audio exclusion addition: `libpulse-sys 1.23.0`,
 registry archive SHA-256 `d74371848b22e989f829cc1621d2ebd74960711557d8b45cfe740f60d0a05e61`.
 `libpulse-sys-1.23.0-LICENSE-MIT` is copied unmodified from the release's

@@ -1,5 +1,5 @@
 use crate::{
-	Controls, Frame, Status,
+	CaptureFrame, Controls, Status,
 	crypto::{Dave, Encryption, Identity, MAX_PACKET, MAX_SIGNAL, MODE},
 	diagnostics::{Signal, Video},
 	video_codec::Codec,
@@ -347,7 +347,7 @@ fn discovery(packet: &[u8], ssrc: u32) -> Result<(IpAddr, u16), &'static str> {
 #[allow(clippy::too_many_arguments)] // Every media input of one call.
 pub async fn run(
 	credentials: VoiceConnection,
-	capture: Receiver<Frame>,
+	capture: Receiver<CaptureFrame>,
 	playback: SyncSender<crate::PlaybackFrame>,
 	controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
@@ -372,7 +372,7 @@ pub async fn run(
 #[allow(clippy::too_many_arguments)] // Every media input of one call plus its identity.
 pub async fn run_with_identity(
 	credentials: VoiceConnection,
-	capture: Receiver<Frame>,
+	capture: Receiver<CaptureFrame>,
 	playback: SyncSender<crate::PlaybackFrame>,
 	controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
@@ -402,7 +402,7 @@ pub async fn run_with_identity(
 #[allow(clippy::too_many_arguments)] // Public media inputs plus the loopback-only test endpoint.
 async fn run_inner(
 	credentials: VoiceConnection,
-	capture: Receiver<Frame>,
+	capture: Receiver<CaptureFrame>,
 	playback: SyncSender<crate::PlaybackFrame>,
 	mut controls: watch::Receiver<Controls>,
 	camera: Option<Receiver<crate::camera_video::Frame>>,
@@ -485,14 +485,15 @@ async fn run_inner(
 	let mut heard = false;
 	let mut speaking = false;
 	let mut silence = 0u8;
-	// Capture stays mono. The default follows the channel bitrate with VBR and in-band FEC,
-	// as Discord's client does; Maximum sends dual-mono stereo at 510 kb/s CBR (1,275-byte
-	// 20 ms packets, about 528 kb/s on the wire with RTP/DAVE/transport overhead).
+	// Processed capture is mono; unprocessed capture from a stereo microphone keeps both
+	// channels. The default follows the channel bitrate with VBR and in-band FEC, as Discord's
+	// client does; Maximum sends stereo at 510 kb/s CBR (1,275-byte 20 ms packets, about
+	// 528 kb/s on the wire with RTP/DAVE/transport overhead).
 	let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
 		.map_err(|_| "Opus encoder initialization failed")?;
 	let mut microphone = {
 		let control = *controls.borrow();
-		crate::microphone::Encoding::new(control.microphone, control.channel_bitrate)
+		crate::microphone::Encoding::new(control.microphone, control.channel_bitrate, false)
 	};
 	microphone.apply(&mut encoder)?;
 	// Capture is 32-bit float; the source carries at least 24 significant bits.
@@ -659,8 +660,6 @@ async fn run_inner(
 						   for media in requests {let (header,body)=pli(ssrc,media);udp_failures.send(socket,&crypto.seal_rtcp(&header,&body)?,"Voice RTCP send failed")?;}
 					   }
 					   let control=*controls.borrow();
-					   let wanted=crate::microphone::Encoding::new(control.microphone,control.channel_bitrate);
-					   if wanted!=microphone {wanted.apply(&mut encoder)?;microphone=wanted;}
 					   let camera_enabled=enabled && video.available() && control.camera!=0;
 					   let camera_changed=video.generation!=control.camera;
 					   if !camera_enabled || camera_changed {video.restart();}
@@ -709,7 +708,7 @@ async fn run_inner(
 						   capture_pacer.next(&capture,enabled && !control.muted && !control.deafened,stalled)
 					   };
 					   local_activity=if (enabled || waiting) && !control.muted && !control.deafened && !stalled {
-						   crate::activity::hold_at(latest.as_ref().map_or(0.0, |frame| frame.iter().filter(|s| s.is_finite()).map(|s| s*s).sum()),local_activity,control.activity_threshold_db)
+						   crate::activity::hold_at(latest.as_ref().map_or(0.0, |frame| frame.samples.iter().filter(|s| s.is_finite()).map(|s| s*s*0.5).sum()),local_activity,control.activity_threshold_db)
 					   } else {0};
 					   let active=enabled && !control.muted && !control.deafened && latest.is_some();
 					   if active && !speaking {json_send(&mut ws,json!({"op":5,"d":{"speaking":1,"delay":0,"ssrc":ssrc}})).await?;speaking=true;}
@@ -718,10 +717,11 @@ async fn run_inner(
 						   let start = metrics.start();
 						   let data=if active {
 							   let frame=latest.unwrap();
-							   for (sample, pair) in frame.iter().zip(stereo.as_chunks_mut::<2>().0) {
-								   let sample = if sample.is_finite() {sample.clamp(-1.0,1.0)} else {0.0};
-								   pair[0] = sample;
-								   pair[1] = sample;
+							   // The stream's channel layout follows the capture; Opus accepts the change between frames.
+							   let wanted=crate::microphone::Encoding::new(control.microphone,control.channel_bitrate,frame.stereo);
+							   if wanted!=microphone {wanted.apply(&mut encoder)?;microphone=wanted;}
+							   for (sample, out) in frame.samples.iter().zip(&mut stereo) {
+								   *out = if sample.is_finite() {sample.clamp(-1.0,1.0)} else {0.0};
 							   }
 							   soft_clip.apply(&mut stereo);
 							   let length=encoder.encode_float(&stereo,&mut encoded).map_err(|_|"Opus encoding failed")?;
@@ -3223,7 +3223,7 @@ mod tests {
 			request: 1,
 		};
 		let (capture_tx, capture) = std::sync::mpsc::sync_channel(8);
-		capture_tx.try_send([0.25; 960]).unwrap();
+		capture_tx.try_send([0.25; 960].into()).unwrap();
 		let (playback, playback_rx) = std::sync::mpsc::sync_channel(8);
 		let (control_tx, control_rx) = watch::channel(Controls {
 			microphone: if guild {
@@ -3310,7 +3310,7 @@ mod tests {
 					_ = capture_tick.tick(), if ready > 0 => {
 						// Model a bounded continuous microphone, not one frame discarded by a stall.
 						if !captured {
-							match capture_tx.try_send(std::array::from_fn(|i| (i as f32 * 0.06).sin() * 0.3)) {
+							match capture_tx.try_send(std::array::from_fn::<_, 960, _>(|i| (i as f32 * 0.06).sin() * 0.3).into()) {
 								Ok(()) | Err(std::sync::mpsc::TrySendError::Full(_)) => {}
 								Err(std::sync::mpsc::TrySendError::Disconnected(_)) => panic!("test capture stopped before peer receipt"),
 							}
