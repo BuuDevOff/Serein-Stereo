@@ -4431,7 +4431,9 @@ voice-voice-participant-menu-mute = Tắt mic
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Đặt lại âm lượng
 voice-server-mute = Tắt tiếng máy chủ
-voice-server-unmute = Máy chủ bật tiếng
+voice-server-unmute = Máy chủ bật tiếng
+voice-server-deafen = Chặn âm thanh máy chủ
+voice-server-undeafen = Bỏ chặn âm thanh máy chủ
 voice-move-to = Di chuyển đến
 voice-disconnect-member = Ngắt kết nối
 # Context: voice_participant_menu

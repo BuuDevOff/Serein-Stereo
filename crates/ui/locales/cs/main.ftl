@@ -4289,7 +4289,9 @@ voice-voice-participant-menu-mute = Ztlumit
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Resetovat hlasitost
 voice-server-mute = Ztlumit na serveru
-voice-server-unmute = Zrušit ztlumení na serveru
+voice-server-unmute = Zrušit ztlumení na serveru
+voice-server-deafen = Deafenovat na serveru
+voice-server-undeafen = Zrušit deafenování na serveru
 voice-move-to = Přesunout do
 voice-disconnect-member = Odpojit
 # Context: voice_participant_menu

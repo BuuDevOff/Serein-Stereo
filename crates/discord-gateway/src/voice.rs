@@ -167,7 +167,8 @@ impl Calls {
 	}
 	fn member(&self, member: VoiceMemberDto) -> Option<Member> {
 		Some(Member {
-			roles: vec![],
+			// Discord sends at most a few hundred roles in a server; keep a safe cap.
+			roles: member.roles.into_iter().take(512).collect(),
 			user: member
 				.user
 				.map(UserDto::into_model)
@@ -1368,6 +1369,19 @@ mod tests {
 					.collect(),
 			);
 			assert_eq!(retained.len(), 2);
+
+			// A voice state's member roles reach the roster, so a moderator can act on
+			// someone in voice without opening their channel's member list.
+			let with_roles: VoiceMemberDto = decode(
+				json!({"user":{"id":"3","username":"Mod"},"roles":["11","12"]})
+					.to_string()
+					.as_bytes(),
+			)
+			.unwrap();
+			assert_eq!(
+				calls.member(with_roles).unwrap().roles,
+				vec![Id(11), Id(12)]
+			);
 		}
 	}
 

@@ -4433,7 +4433,9 @@ voice-voice-participant-menu-mute = Mute
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Reset volume
 voice-server-mute = Server mute
-voice-server-unmute = Server unmute
+voice-server-unmute = Server unmute
+voice-server-deafen = Server deafen
+voice-server-undeafen = Server undeafen
 voice-move-to = Move to
 voice-disconnect-member = Disconnect
 # Context: voice_participant_menu

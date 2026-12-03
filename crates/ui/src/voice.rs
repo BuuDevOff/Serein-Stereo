@@ -345,9 +345,12 @@ impl MessagingUi {
 				let can_move =
 					state.can_moderate_voice(guild, channel, user, VoiceChange::Move(None));
 				let muted = entry.participant.server_muted;
+				let deafened = entry.participant.server_deafened;
 				let can_mute =
 					state.can_moderate_voice(guild, channel, user, VoiceChange::Mute(!muted));
-				if can_move || can_mute {
+				let can_deafen =
+					state.can_moderate_voice(guild, channel, user, VoiceChange::Deafen(!deafened));
+				if can_move || can_mute || can_deafen {
 					let enabled = !state.server_admin.pending
 						&& (state.demo
 							|| (state.gateway_connected && state.auth == AuthState::Authenticated));
@@ -363,6 +366,19 @@ impl MessagingUi {
 						{
 							self.voice_moderation =
 								Some((guild, channel, user, VoiceChange::Mute(!muted)));
+							ui.close();
+						}
+						if can_deafen
+							&& ui
+								.button(crate::i18n::translate(if deafened {
+									"voice-server-undeafen"
+								} else {
+									"voice-server-deafen"
+								}))
+								.clicked()
+						{
+							self.voice_moderation =
+								Some((guild, channel, user, VoiceChange::Deafen(!deafened)));
 							ui.close();
 						}
 						if can_move {
@@ -5855,7 +5871,8 @@ mod tests {
 			.iter_mut()
 			.find(|role| role.id == guild)
 			.unwrap()
-			.bits = p::VIEW_CHANNEL | p::CONNECT | p::MUTE_MEMBERS | p::MOVE_MEMBERS;
+			.bits =
+			p::VIEW_CHANNEL | p::CONNECT | p::MUTE_MEMBERS | p::DEAFEN_MEMBERS | p::MOVE_MEMBERS;
 		for id in [Id(25), Id(37)] {
 			state.permissions.channels.insert(
 				id,
@@ -5894,6 +5911,8 @@ mod tests {
 		for change in [
 			VoiceChange::Mute(true),
 			VoiceChange::Mute(false),
+			VoiceChange::Deafen(true),
+			VoiceChange::Deafen(false),
 			VoiceChange::Move(Some(Id(37))),
 			VoiceChange::Move(None),
 		] {
@@ -5939,6 +5958,17 @@ mod tests {
 						.participant
 						.server_muted,
 					muted
+				),
+				VoiceChange::Deafen(deaf) => assert_eq!(
+					state
+						.voice
+						.roster
+						.iter()
+						.find(|entry| entry.participant.user == Id(2))
+						.unwrap()
+						.participant
+						.server_deafened,
+					deaf
 				),
 				VoiceChange::Move(to) => assert_eq!(
 					state

@@ -4322,7 +4322,9 @@ voice-voice-participant-menu-mute = 음소거
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 음량 초기화
 voice-server-mute = 서버에서 음소거
-voice-server-unmute = 서버 음소거 해제
+voice-server-unmute = 서버 음소거 해제
+voice-server-deafen = 서버에서 소리 차단
+voice-server-undeafen = 서버 소리 차단 해제
 voice-move-to = 이동 대상
 voice-disconnect-member = 연결 해제
 # Context: voice_participant_menu

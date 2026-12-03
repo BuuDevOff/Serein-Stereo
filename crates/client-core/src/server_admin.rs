@@ -111,6 +111,7 @@ impl State {
 		}
 		let permission = match change {
 			VoiceChange::Mute(_) => p::MUTE_MEMBERS,
+			VoiceChange::Deafen(_) => p::DEAFEN_MEMBERS,
 			VoiceChange::Move(_) => p::MOVE_MEMBERS,
 		};
 		self.permission(channel, permission) == Some(true)
@@ -352,11 +353,24 @@ impl State {
 		roles.sort_by(|(a, _), (b, _)| b.cmp_hierarchy(a));
 		roles
 	}
-	/// A member's roles from the settings member page, else the open channel's live rows.
+	/// A member's roles from the settings member page, the open channel's live rows, or the
+	/// voice roster, so someone in voice can be moderated without opening their channel.
 	fn loaded_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
 		self.admin_member(guild, user)
 			.map(|member| member.roles.as_slice())
 			.or_else(|| self.live_member_role_ids(guild, user))
+			.or_else(|| self.roster_member_role_ids(guild, user))
+	}
+	/// Roles of a person listed in voice in this server, when the voice state carried them.
+	/// An empty role list is a real answer (everyone holds @everyone implicitly), so it is
+	/// returned rather than treated as unknown.
+	fn roster_member_role_ids(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		self.voice
+			.roster
+			.iter()
+			.find(|entry| entry.guild == guild && entry.participant.user == user)
+			.and_then(|entry| entry.member.as_ref())
+			.map(|member| member.roles.as_slice())
 	}
 	/// Kick, ban and timeout need the permission and a loaded member you outrank. A member
 	/// whose roles are not loaded is refused, since their rank is unknown here.
@@ -987,7 +1001,10 @@ impl State {
 							VoiceChange::Mute(muted) => *muted,
 							_ => participant.server_muted,
 						},
-						server_deafened: participant.server_deafened,
+						server_deafened: match change {
+							VoiceChange::Deafen(deaf) => *deaf,
+							_ => participant.server_deafened,
+						},
 						muted: participant.muted,
 						deafened: participant.deafened,
 						video: participant.video,

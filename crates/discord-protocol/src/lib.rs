@@ -2447,6 +2447,10 @@ pub struct VoiceMemberDto {
 	pub user_id: Option<Id>,
 	#[serde(default)]
 	pub nick: Option<String>,
+	/// The member's role IDs, when the voice state carries them, so a moderator can act on
+	/// someone in voice without first opening that channel's member list.
+	#[serde(default)]
+	pub roles: Vec<Id>,
 }
 #[derive(Deserialize)]
 pub struct ReadySupplemental {

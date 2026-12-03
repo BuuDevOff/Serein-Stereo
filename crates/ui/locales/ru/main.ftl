@@ -4404,7 +4404,9 @@ voice-voice-participant-menu-mute = Заглушить
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Сбросить громкость
 voice-server-mute = Отключить микрофон на сервере
-voice-server-unmute = Включить микрофон на сервере
+voice-server-unmute = Включить микрофон на сервере
+voice-server-deafen = Отключить звук на сервере
+voice-server-undeafen = Включить звук на сервере
 voice-move-to = Переместить в
 voice-disconnect-member = Отключить
 # Context: voice_participant_menu

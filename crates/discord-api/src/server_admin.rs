@@ -75,6 +75,7 @@ impl DiscordApi {
 						json!({"channel_id":channel.map(|id| id.to_string())})
 					}
 					VoiceChange::Mute(muted) => json!({"mute":muted}),
+					VoiceChange::Deafen(deaf) => json!({"deaf":deaf}),
 				};
 				let bytes = self
 					.request_limited(
@@ -92,6 +93,7 @@ impl DiscordApi {
 					.and_then(|id| id.parse::<u64>().ok())
 					!= Some(user.0)
 					|| matches!(change, VoiceChange::Mute(muted) if member["mute"].as_bool() != Some(*muted))
+					|| matches!(change, VoiceChange::Deafen(deaf) if member["deaf"].as_bool() != Some(*deaf))
 				{
 					return Err(Failure::Ambiguous);
 				}
@@ -529,6 +531,7 @@ mod sticker_tests {
 			let server = tokio::spawn(async move {
 				for (expected, reply) in [
 					(json!({"mute":true}), json!({"user":{"id":"7"},"mute":true})),
+					(json!({"deaf":true}), json!({"user":{"id":"7"},"deaf":true})),
 					(json!({"channel_id":"4"}), json!({"user":{"id":"7"}})),
 					(json!({"channel_id":null}), json!({"user":{"id":"7"}})),
 					(
@@ -585,6 +588,7 @@ mod sticker_tests {
 			});
 			for change in [
 				VoiceChange::Mute(true),
+				VoiceChange::Deafen(true),
 				VoiceChange::Move(Some(Id(4))),
 				VoiceChange::Move(None),
 			] {
