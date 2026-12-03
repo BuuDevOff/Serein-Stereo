@@ -14,8 +14,10 @@ pub const CALL_FULL: &str = "Voice channel exceeds the 64 participant limit";
 pub const CHANNEL_FULL: &str = "This voice channel is full";
 pub const MAX_DM_CALLS: usize = 64;
 pub const MAX_DM_CALL_BYTES: usize = MAX_DM_CALLS * size_of::<Id>();
-pub const MAX_ROSTER: usize = 4096;
-pub const MAX_ROSTER_BYTES: usize = 1024 * 1024;
+/// People in voice across every visible server. An account in many large servers passes a
+/// few thousand, and rows past the bound never appear in their channel.
+pub const MAX_ROSTER: usize = 32_768;
+pub const MAX_ROSTER_BYTES: usize = 8 * 1024 * 1024;
 use std::fmt;
 use zeroize::Zeroizing;
 
@@ -952,11 +954,24 @@ impl ClientState {
 						.roster
 						.retain(|r| Some(r.guild) != guild && guild.is_some());
 				}
+				// One pass over the roster for its size, and no search for a row a full
+				// snapshot cannot have yet: a sign-in roster stays linear in its length.
+				let mut bytes = self.voice.roster.iter().map(RosterEntry::bytes).sum();
+				let voice_channels: std::collections::HashSet<_> = self
+					.channels
+					.iter()
+					.filter(|c| c.kind == 2)
+					.filter_map(|c| Some((c.id, c.guild?)))
+					.collect();
+				let mut seen = std::collections::HashSet::new();
 				for entry in participants {
-					if guild.is_some_and(|guild| entry.guild != guild) {
+					if guild.is_some_and(|guild| entry.guild != guild)
+						|| !voice_channels.contains(&(entry.channel, entry.guild))
+					{
 						continue;
 					}
-					if !self.update_roster(entry) {
+					let repeated = !seen.insert((entry.guild, entry.participant.user));
+					if !self.insert_roster(entry, &mut bytes, partial || repeated) {
 						break;
 					}
 				}
@@ -1350,23 +1365,24 @@ impl ClientState {
 		{
 			return true;
 		}
-		self.voice
-			.roster
-			.retain(|r| r.guild != entry.guild || r.participant.user != entry.participant.user);
-		if self.voice.roster.len() >= MAX_ROSTER
-			|| self
-				.voice
-				.roster
-				.iter()
-				.map(RosterEntry::bytes)
-				.sum::<usize>()
-				+ entry.bytes()
-				> MAX_ROSTER_BYTES
-		{
+		let mut bytes = self.voice.roster.iter().map(RosterEntry::bytes).sum();
+		self.insert_roster(entry, &mut bytes, true)
+	}
+	/// Adds a row for a voice channel of its server, keeping `bytes` equal to the roster's
+	/// size. `replace` looks for the person's earlier row in that server first.
+	fn insert_roster(&mut self, entry: RosterEntry, bytes: &mut usize, replace: bool) -> bool {
+		if replace
+			&& let Some(index) = self.voice.roster.iter().position(|r| {
+				r.guild == entry.guild && r.participant.user == entry.participant.user
+			}) {
+			*bytes -= self.voice.roster.remove(index).bytes();
+		}
+		if self.voice.roster.len() >= MAX_ROSTER || *bytes + entry.bytes() > MAX_ROSTER_BYTES {
 			self.disconnect_voice("Voice roster exceeds safe capacity; reconnect to refresh");
 			self.status = "Voice roster exceeds safe capacity; reconnect to refresh";
 			return false;
 		}
+		*bytes += entry.bytes();
 		self.voice.roster.push(entry);
 		true
 	}
@@ -1955,6 +1971,20 @@ mod tests {
 			});
 			assert!(state.voice.roster.is_empty());
 			assert!(state.status.contains("capacity"));
+			// An account in many servers signs in to more people in voice than the former
+			// 4,096-row bound, which silently left the rest out of their channels. A person
+			// listed twice keeps one row, the later one.
+			state.apply_voice(Event::Snapshot {
+				guild: None,
+				partial: false,
+				participants: (1..=6_000u64)
+					.chain([1])
+					// Not the joined channel: a call itself stops past 64 people.
+					.map(|user| entry(user, 21))
+					.collect(),
+			});
+			assert_eq!(state.voice.roster.len(), 6_000);
+			assert_eq!(state.voice.roster.last().unwrap().participant.user, Id(1));
 			state.apply_voice(Event::Snapshot {
 				guild: None,
 				partial: false,

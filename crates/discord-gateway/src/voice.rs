@@ -1301,12 +1301,12 @@ mod tests {
 				discriminator: String::new(),
 			};
 			let mut calls = Calls::default();
-			calls.remember_users((1..=5000).map(|id| user(id, "Short")).collect());
+			calls.remember_users((1..=40_000).map(|id| user(id, "Short")).collect());
 			assert_eq!(calls.users.len(), voice::MAX_ROSTER);
 			let long = "\u{754c}".repeat(128);
-			calls.remember_users((1..=3000).map(|id| user(id, &long)).collect());
+			calls.remember_users((1..=30_000).map(|id| user(id, &long)).collect());
 			assert!(!calls.users.is_empty());
-			assert!(calls.users.len() < 3000);
+			assert!(calls.users.len() < 30_000);
 			assert!(
 				calls
 					.users
@@ -1339,7 +1339,7 @@ mod tests {
 				.unwrap()
 			};
 			let mut guild: GuildDto = decode(br#"{"id":"10"}"#).unwrap();
-			guild.members = (1..=5000u64).map(|id| member(id, "Short")).collect();
+			guild.members = (1..=40_000u64).map(|id| member(id, "Short")).collect();
 			guild.voice_states = (0..5000)
 				.map(|_| decode(br#"{"channel_id":null,"user_id":"1"}"#).unwrap())
 				.collect();
@@ -1348,7 +1348,7 @@ mod tests {
 				.push(decode(br#"{"channel_id":"999","user_id":"2"}"#).unwrap());
 			guild
 				.voice_states
-				.push(decode(br#"{"channel_id":"20","user_id":"5000"}"#).unwrap());
+				.push(decode(br#"{"channel_id":"20","user_id":"40000"}"#).unwrap());
 			let Event::Voice(voice::Event::Snapshot { participants, .. }) =
 				calls.snapshot(&mut guild, true)
 			else {
@@ -1357,9 +1357,9 @@ mod tests {
 			assert_eq!(participants.len(), 1);
 			assert!(participants[0].member.is_none());
 			let long = "\u{754c}".repeat(128);
-			let retained = calls.members((1..=3000u64).map(|id| member(id, &long)).collect());
+			let retained = calls.members((1..=30_000u64).map(|id| member(id, &long)).collect());
 			assert!(!retained.is_empty());
-			assert!(retained.len() < 3000);
+			assert!(retained.len() < 30_000);
 			assert!(retained.values().map(Member::bytes).sum::<usize>() <= voice::MAX_ROSTER_BYTES);
 			let retained = calls.members(
 				(0..5000)

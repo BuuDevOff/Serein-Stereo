@@ -155,7 +155,7 @@ Every build's sign-in screen also offers "Sign in with a token": the owner paste
 
 Saved-login startup reports credential lookup separately from Discord connection. A found credential advances the status immediately; absent/invalid/unavailable outcomes remain visible. The UI stops awaiting lookup after 10 seconds and permits manual hosted login. Manual login, preview, logout and timeout discard late lookup results. Native login credential IO uses one bounded worker (one active job and one queued job), with a five-second wait per operation. Expired queued work is skipped; a native operation already in progress may finish later. Plaintext IO and cleanup continue on the credential coordinator after that wait. Empty authority markers prevent late or older OS writes from reviving a deleted plaintext login or a logged-out session. Plaintext fallback applies only when no OS credential store exists; proxy credentials remain OS-store-only.
 
-Gateway login keeps optional voice identity metadata within 4,096 entries / 1 MiB per cache.
+Gateway login keeps optional voice identity metadata within 32,768 entries / 8 MiB per cache.
 Extra referenced users or merged members are omitted from that cache; eligible voice participants
 retain their IDs and use the existing fallback when their name/avatar is unavailable. Previously,
 crossing either cache budget could stop login before READY, even with no voice participants.
