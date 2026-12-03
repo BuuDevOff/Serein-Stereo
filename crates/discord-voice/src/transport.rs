@@ -113,6 +113,12 @@ async fn json_send(ws: &mut Socket, value: Value) -> Result<(), &'static str> {
 /// one packet; only a path that keeps failing for `UDP_OUTAGE` ends the call.
 /// Never wait for socket capacity here: that would stall audio, signaling and feedback.
 const UDP_OUTAGE: Duration = Duration::from_secs(10);
+/// Bounded wait before each voice-resume attempt, multiplied by the attempt number, so a brief
+/// outage recovers instead of hammering the voice server. Kept well under the 30s resume deadline.
+const RESUME_BACKOFF: Duration = Duration::from_millis(500);
+/// Consecutive resume attempts before giving up and asking the user to rejoin. A healthy resumed
+/// socket renews this budget.
+const MAX_RESUME_ATTEMPTS: u8 = 3;
 #[derive(Default)]
 struct UdpFailures(Option<Instant>);
 impl UdpFailures {
@@ -530,7 +536,7 @@ async fn run_inner(
 	let mut speakers_at = Instant::now();
 	loop {
 		if let Some(reason) = reconnect.take() {
-			if encryption.is_none() || resume_attempts >= 2 {
+			if encryption.is_none() || resume_attempts >= MAX_RESUME_ATTEMPTS {
 				return Err(reason);
 			}
 			restart_camera(
@@ -546,6 +552,12 @@ async fn run_inner(
 			capture_reset = true;
 			emit(Status::Latency(None)).map_err(|_| "Call interface closed")?;
 			emit(Status::Securing).map_err(|_| "Call interface closed")?;
+			// Bounded, hang-up-cancellable backoff before reconnecting, growing with each attempt;
+			// the resume deadline starts only after the wait.
+			tokio::select! {
+				_ = tokio::time::sleep(RESUME_BACKOFF * u32::from(resume_attempts)) => {}
+				changed = controls.changed() => { if changed.is_err() { return Ok(()); } }
+			}
 			deadline = Some(Instant::now() + Duration::from_secs(30));
 			heartbeat_ms = None;
 			awaiting_ack = None;
