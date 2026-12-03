@@ -1,4 +1,8 @@
-# Serein-Stereo
+<p align="center">
+  <img src="assets/serein-stereo-logo.png" alt="Serein-Stereo logo" width="128" />
+</p>
+
+<h1 align="center">Serein-Stereo</h1>
 
 <p align="center">
   <img src="docs/preview.png" alt="Serein-Stereo, a native Discord client with stereo call audio" width="900" style="max-width: 100%; height: auto;" />
