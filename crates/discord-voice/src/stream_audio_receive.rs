@@ -351,6 +351,7 @@ impl Audio {
 		heard.then_some(crate::PlaybackFrame {
 			mixed: false,
 			second_presentation: None,
+			lead: crate::presentation::Lead::Same,
 			samples: output,
 			presentation,
 		})
