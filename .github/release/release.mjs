@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import semanticRelease from 'semantic-release';
@@ -18,7 +18,13 @@ if (plan) assert.equal(channel, plan.channel, 'Release channel changed');
 const tapRepo = 'ViceVerse-cz/homebrew-serein';
 const caskPath = 'Casks/serein.rb';
 const tapToken = process.env.HOMEBREW_TAP_TOKEN;
-if (plan) assert(tapToken, 'HOMEBREW_TAP_TOKEN is required to publish the Homebrew cask');
+// The Homebrew cask tracks the macOS build. Serein-Stereo ships Windows + Linux, so the cask is
+// published only when a tap token and a macOS asset are both present; otherwise it is skipped.
+function caskWanted() {
+  return Boolean(tapToken)
+    && plan !== null
+    && existsSync(`release-assets/serein-${plan.gitTag}-macOS-ARM64.zip`);
+}
 
 function checkTapAccess() {
   const push = execFileSync('gh', ['api', `repos/${tapRepo}`, '--jq', '.permissions.push'], {
@@ -37,7 +43,7 @@ function releaseExists() {
   }
 }
 const resumed = plan !== null && releaseExists();
-if (plan && !resumed) checkTapAccess();
+if (plan && !resumed && caskWanted()) checkTapAccess();
 
 // The cask lives in its own tap repository so users do not clone this one. The tap file is the
 // single source of truth; releases only rewrite its version and checksum.
@@ -133,5 +139,5 @@ if (mode === 'plan') {
     execFileSync('gh', ['release', 'edit', plan.gitTag, '--draft=false', '--prerelease', '--latest=false'],
     { stdio: 'inherit' });
   }
-  publishCask();
+  if (caskWanted()) publishCask();
 }
