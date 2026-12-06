@@ -255,7 +255,12 @@ A voice-server crash (WebSocket close 4015) uses the existing two-attempt resume
 retaining the UDP connection, acknowledged signaling cursor and encrypted group. Terminal
 closes, including 4014, still require an explicit new call. Bounded proposals arriving before
 DAVE has a local group are ignored as required by its initial-group procedure; established
-groups retain strict proposal validation and no early proposal enables audio.
+groups retain strict proposal validation and no early proposal enables audio. A proposal that
+fails that validation — an add for a member the voice roster has not yet announced, or a group
+that desynced after a sole-member reset — no longer ends the call: it reinitializes within the
+bounded invalid-group recovery budget and re-announces a key package, exactly as an invalid
+commit or welcome does, still never welcoming an unannounced member and surfacing the specific
+cause once the budget is exhausted. Discord's live proposal/roster ordering remains unverified.
 
 Device readiness belongs to the current device configuration. A rapid encryption pause while
 devices are opening invalidates old readiness even when both events reach one UI frame;

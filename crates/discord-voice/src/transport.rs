@@ -1002,7 +1002,7 @@ async fn run_inner(
 									   }
 								   },
 								   14..=20=>{},
-								   _=>return Err("Unsupported voice signaling opcode; call stopped"),
+								   _=>{},// A new or unknown voice signaling opcode is ignored under the bounded rate above rather than ending the call, matching the stream loop; unknown DAVE binary opcodes below stay fatal.
 							   }
 						   },
 						   Message::Binary(bytes)=>{
@@ -1013,7 +1013,26 @@ async fn run_inner(
 							   match opcode {
 								   25=>dave.session.set_external_sender(data).map_err(|_|"DAVE external sender validation failed")?,
 								   27=>{
-									   if let Some(response)=dave.proposals(data)? {send(&mut ws,Message::Binary(response.into())).await?;}
+									   match dave.proposals(data) {
+										   Ok(Some(response))=>send(&mut ws,Message::Binary(response.into())).await?,
+										   Ok(None)=>{},
+										   // A proposal we cannot apply yet — the gateway has not announced the
+										   // member, or the local group desynced after a sole-member reset —
+										   // recovers within the bounded budget like an invalid commit/welcome,
+										   // instead of ending the call. The unannounced-member check still
+										   // prevents welcoming an unexpected user; once the budget is exhausted
+										   // the specific reason is surfaced. Discord's proposal/roster ordering
+										   // here is unverified against the live service.
+										   Err(reason)=>{
+											   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
+											   ready_announced=false;waiting_announced=false;
+											   dave.reset().map_err(|_|reason)?;
+											   send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;
+											   capture_reset=true;mixer.clear();
+											   deadline=Some(Instant::now()+Duration::from_secs(30));
+											   emit(Status::Securing).map_err(|_|"Call interface closed")?;
+										   }
+									   }
 								   },
 								   29|30=>{
 									   restart_camera(&mut video,&mut camera_keyframe_at,crate::camera::request_keyframe);
@@ -1961,7 +1980,7 @@ async fn run_stream_inner(
 							_=>{},
 						}
 					},
-					Message::Binary(bytes)=>{if bytes.len()<3{return Err("Truncated stream DAVE signaling");}seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));metrics.signal(Signal::Binary,1);metrics.signal(match bytes[2]{25=>Signal::ExternalSender,27=>Signal::Proposals,29|30=>Signal::Commit,_=>Signal::Other},1);match bytes[2]{25=>dave.session.set_external_sender(&bytes[3..]).map_err(|_|"Stream DAVE external sender validation failed")?,27=>if let Some(response)=dave.proposals(&bytes[3..])?{send(&mut ws,Message::Binary(response.into())).await?;},29|30=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);match dave.group_changed(bytes[2],&bytes[3..]){Ok(id)=>if id!=0{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;metrics.signal(Signal::TransitionReadySent,1);},Err(_)=>{if bytes.len()<5{return Err("Truncated stream DAVE transition");}let id=u16::from_be_bytes([bytes[3],bytes[4]]);json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);}}},_=>return Err("Unsupported stream DAVE opcode")}},
+					Message::Binary(bytes)=>{if bytes.len()<3{return Err("Truncated stream DAVE signaling");}seq_ack=i64::from(u16::from_be_bytes([bytes[0],bytes[1]]));metrics.signal(Signal::Binary,1);metrics.signal(match bytes[2]{25=>Signal::ExternalSender,27=>Signal::Proposals,29|30=>Signal::Commit,_=>Signal::Other},1);match bytes[2]{25=>dave.session.set_external_sender(&bytes[3..]).map_err(|_|"Stream DAVE external sender validation failed")?,27=>match dave.proposals(&bytes[3..]){Ok(Some(response))=>send(&mut ws,Message::Binary(response.into())).await?,Ok(None)=>{},Err(reason)=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.reset().map_err(|_|reason)?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);deadline=Some(Instant::now()+Duration::from_secs(30));}},29|30=>{announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);match dave.group_changed(bytes[2],&bytes[3..]){Ok(id)=>if id!=0{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;metrics.signal(Signal::TransitionReadySent,1);},Err(_)=>{if bytes.len()<5{return Err("Truncated stream DAVE transition");}let id=u16::from_be_bytes([bytes[3],bytes[4]]);json_send(&mut ws,json!({"op":31,"d":{"transition_id":id}})).await?;dave.reset()?;send(&mut ws,Message::Binary(dave.key_package()?.into())).await?;metrics.signal(Signal::KeyPackageSent,1);}}},_=>return Err("Unsupported stream DAVE opcode")}},
 					Message::Ping(data)=>send(&mut ws,Message::Pong(data)).await?, Message::Close(_)=>return Err("Discord stream connection closed"), _=>{}
 				}
 			}

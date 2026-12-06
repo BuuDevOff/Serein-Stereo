@@ -758,13 +758,24 @@ impl Voice {
 					}
 				}
 				voice::Event::Server {
-					request, channel, ..
+					request,
+					channel,
+					negotiation_revision,
+					..
 				} if live.generation == state.generation
 					&& *request == live.request
 					&& *channel == live.channel
 					&& live.negotiation.is_none() =>
 				{
-					server_changed = true;
+					// Discord resends VOICE_SERVER_UPDATE without changing the voice server
+					// (for example after a gateway resume); only an actual token or endpoint
+					// change bumps the negotiation revision. Tearing a healthy confirmed call
+					// down on an unchanged repeat would drop it for no reason, so react only to
+					// a genuine change.
+					server_changed = matches!(
+						negotiation_revision,
+						Some(revision) if *revision != live.negotiation_revision
+					);
 				}
 				_ => {}
 			}
@@ -3747,5 +3758,85 @@ mod tests {
 		assert!(manager.live.is_none());
 		manager.stop();
 		assert!(manager.pending.is_none());
+	}
+	#[test]
+	fn a_duplicate_voice_server_update_keeps_a_confirmed_call_and_only_a_changed_one_restarts() {
+		// Discord resends VOICE_SERVER_UPDATE without changing the server (for example after a
+		// gateway resume); the negotiation revision is unchanged then. A confirmed call must
+		// survive such a repeat, and only a genuine token/endpoint change (a bumped revision)
+		// may tear it down to re-secure.
+		for changed in [false, true] {
+			let runtime = Runtime::new().unwrap();
+			let mut state = test_support::demo_state();
+			state.demo = false;
+			state.gateway_connected = true;
+			state.start_call(Id(22), false).unwrap();
+			let request = state.voice.active.as_ref().unwrap().request;
+			let mut manager = Voice::default();
+			let (capture, _captured) = mpsc::sync_channel(8);
+			let (_playback, playback) = mpsc::sync_channel(8);
+			let audio = Audio::start(Devices::default(), capture, playback, |_| {}).unwrap();
+			let task = runtime.spawn(std::future::pending::<()>());
+			let (controls, _control_events) = watch::channel(Controls::default());
+			let (_notices, events) = mpsc::sync_channel(8);
+			let (_speaking, speakers) = watch::channel([0; 64]);
+			let (_latency, latency) = watch::channel(ui::VoiceLatency::default());
+			let (camera_frames, _camera_frames) = mpsc::sync_channel(1);
+			let stream_audio = std::array::from_fn(|_| mpsc::sync_channel(8).0);
+			// A confirmed live call (negotiation: None) secured at revision 1.
+			manager.live = Some(Live {
+				generation: state.generation,
+				channel: Id(22),
+				request,
+				user: Id(1),
+				peer: None,
+				ring_pending: false,
+				cues: CallCues::default(),
+				session: Zeroizing::new("synthetic-session".into()),
+				negotiation_revision: 1,
+				moved: None,
+				closed: None,
+				negotiation: None,
+				media_ready: true,
+				waiting_for_peer: false,
+				identity: discord_voice::Identity::generate(),
+				audio,
+				controls,
+				events,
+				failure: Arc::new(OnceLock::new()),
+				speakers,
+				latency,
+				task,
+				devices: Devices::default(),
+				device_deadline: None,
+				camera_frames,
+				camera_negotiated: false,
+				camera_clock: Instant::now(),
+				remote_video: Arc::new(std::sync::Mutex::new(Vec::new())),
+				stream_audio,
+			});
+			let mut server = Event::Voice(voice::Event::Server {
+				channel: Id(22),
+				request,
+				token: Some(Secret::new("synthetic-token".into()).unwrap()),
+				endpoint: Some("synthetic.discord.media".into()),
+				negotiation_revision: Some(if changed { 2 } else { 1 }),
+			});
+			let result = manager.observe(&state, &mut server);
+			if changed {
+				assert_eq!(
+					result,
+					Some("Voice server changed; start a new encrypted call"),
+					"a genuine voice-server change still restarts the encrypted call"
+				);
+			} else {
+				assert!(
+					result.is_none(),
+					"a duplicate voice-server update must not tear down the confirmed call"
+				);
+				assert!(manager.live.is_some());
+			}
+			manager.stop();
+		}
 	}
 }

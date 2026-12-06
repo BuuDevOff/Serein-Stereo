@@ -45,7 +45,11 @@ Incoming 2.5/5/10 ms Opus packets fill one 20 ms playback tick with at most eigh
 speaker; longer packets retain their remaining PCM for subsequent ticks. No queue budget grew.
 Voice close 4015 can use the existing resume budget; terminal closes still stop the call.
 DAVE proposals before local group creation are bounded and ignored, following the
-[initial-group procedure](https://daveprotocol.com/#initial-group-creation).
+[initial-group procedure](https://daveprotocol.com/#initial-group-creation). A proposal an
+established group cannot apply — an add for a member the voice roster has not yet announced, or
+a group desynced after a sole-member reset — reinitializes within the bounded invalid-group
+recovery budget and re-announces a key package instead of ending the call, still refusing to
+welcome an unannounced member. Discord's live proposal/roster ordering is unverified.
 
 
 ### Key-package interoperability correction

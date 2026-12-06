@@ -2,7 +2,7 @@ use chacha20poly1305::{
 	KeyInit, XChaCha20Poly1305, XNonce,
 	aead::{Aead, Payload},
 };
-use davey::{DaveSession, ProposalsOperationType, SigningKeyPair};
+use davey::{DaveSession, ProposalsOperationType, SigningKeyPair, errors::ProcessProposalsError};
 use openmls::prelude::{
 	ContentType, MlsMessageBodyIn, MlsMessageIn, Proposal, ProposalOrRefType, Sender,
 	SenderExtensionIndex,
@@ -344,6 +344,35 @@ impl Encryption {
 	}
 }
 
+/// Classify a proposal-processing failure into a stable, secret-free reason.
+///
+/// Davey collapses every cause behind one API, so a single opaque string made
+/// an unannounced member (a lagging voice roster) indistinguishable from a
+/// group desync or a malformed message. The caller recovers from all of them;
+/// these labels only identify which one when recovery is finally exhausted.
+fn proposal_error(error: ProcessProposalsError) -> &'static str {
+	use ProcessProposalsError::{
+		CommitToPendingProposalsFailed, CredentialContentConvertFailed, DeserializeMessageFailed,
+		DeserializeProposalFailed, DeserializeProposalRefFailed, MessageNotPrivateOrPublic,
+		MessageNotProposal, MessageProcessingFailed, NoGroup, RemovingPendingCommitFailed,
+		RemovingPendingProposalFailed, StorePendingProposalFailed, UnexpectedUser,
+	};
+	match error {
+		NoGroup => "DAVE proposal arrived without a group",
+		DeserializeProposalFailed(_)
+		| DeserializeMessageFailed(_)
+		| DeserializeProposalRefFailed(_) => "Malformed DAVE proposal",
+		MessageNotPrivateOrPublic(_) | MessageNotProposal => "Unexpected DAVE proposal message",
+		MessageProcessingFailed(_) => "DAVE proposal failed MLS validation",
+		CredentialContentConvertFailed(_) => "DAVE proposal carried an invalid member credential",
+		UnexpectedUser(_) => "DAVE proposal added an unannounced participant",
+		StorePendingProposalFailed(_)
+		| RemovingPendingProposalFailed(_)
+		| RemovingPendingCommitFailed(_)
+		| CommitToPendingProposalsFailed(_) => "DAVE proposal commit failed",
+	}
+}
+
 pub(crate) struct Dave {
 	pub session: DaveSession,
 	own: u64,
@@ -566,7 +595,7 @@ impl Dave {
 		let result = self
 			.session
 			.process_proposals(operation, data, Some(&self.participants))
-			.map_err(|_| "DAVE proposal validation failed")?;
+			.map_err(proposal_error)?;
 		if let Some(group) = self.session.group()
 			&& (group.pending_proposals().count() > MAX_PARTICIPANTS * 2
 				|| group.pending_proposals().any(|p| {
@@ -769,6 +798,36 @@ mod tests {
 			alice.session.voice_privacy_code(),
 			bob.session.voice_privacy_code()
 		);
+	}
+	#[test]
+	fn an_unannounced_add_fails_recoverably_without_weakening_roster_validation() {
+		let server = crate::test_mls::Delivery::new();
+		// A guild member whose gateway roster still holds only this device.
+		let mut alice = Dave::new(1, None, 3).unwrap();
+		let mut charlie = Dave::new(4, None, 3).unwrap();
+		alice.session.set_external_sender(&server.external).unwrap();
+		// The external sender proposes adding user 4 before op 11 announces them.
+		let add = server.add_proposal(&alice, &charlie.key_package().unwrap());
+		assert_eq!(
+			alice.proposals(&add).unwrap_err(),
+			"DAVE proposal added an unannounced participant"
+		);
+		// The rejection stored no pending proposal that could corrupt a later commit,
+		// and it is a recoverable signal, not the generic validation failure.
+		assert!(
+			alice
+				.session
+				.group()
+				.unwrap()
+				.pending_proposals()
+				.next()
+				.is_none()
+		);
+		// Once the roster legitimately includes user 4, the identical add validates
+		// and yields a commit: strict membership validation is retained, not dropped.
+		alice.connect(&[4]).unwrap();
+		let add = server.add_proposal(&alice, &charlie.key_package().unwrap());
+		assert!(alice.proposals(&add).unwrap().is_some());
 	}
 	#[test]
 	fn rtcp_keyframe_requests_require_authentication_and_matching_ssrc() {
