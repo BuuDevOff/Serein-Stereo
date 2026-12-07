@@ -354,6 +354,24 @@ fn flush_pending_audio(
 	}
 	Ok(())
 }
+/// Watched-stream twin of [`flush_pending_audio`] for the timestamp-preserving stream mixer.
+fn flush_pending_stream_audio(
+	pending: &mut Vec<(u64, u32)>,
+	dave: &Dave,
+	mixer: &mut crate::stream_audio_receive::Audio,
+) -> Result<(), &'static str> {
+	let mut index = 0;
+	while index < pending.len() {
+		let (user, ssrc) = pending[index];
+		if dave.contains(user) {
+			mixer.announce(user, ssrc)?;
+			pending.swap_remove(index);
+		} else {
+			index += 1;
+		}
+	}
+	Ok(())
+}
 fn discovery_probe(ssrc: u32) -> [u8; 74] {
 	let mut probe = [0; 74];
 	probe[..4].copy_from_slice(&[0, 1, 0, 70]);
@@ -1527,6 +1545,9 @@ async fn run_stream_inner(
 	});
 	let mut next_keyframe = Instant::now();
 	let mut mixer = crate::stream_audio_receive::Audio::default();
+	// Stream-audio SSRCs announced before their user joined the DAVE roster, flushed on admission
+	// (see the call loop's `pending_audio`): a steady talker in a watched stream otherwise stays mute.
+	let mut pending_audio: Vec<(u64, u32)> = Vec::new();
 	let mut sync = crate::stream_sync::Sync::default();
 	let mut next_sink_wants = Instant::now();
 	let mut next_receive_report = Instant::now();
@@ -2011,16 +2032,22 @@ async fn run_stream_inner(
 									metrics.video(match codec {Codec::H265=>Video::SessionH265,Codec::Av1=>Video::SessionAv1,Codec::H264=>Video::SessionH264},1);
 								}
 							},
-							11=>{let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;if ids.len()>crate::crypto::MAX_PARTICIPANTS{return Err("Too many stream participants");}let ids=ids.iter().map(|value|value.as_str().and_then(|value|value.parse().ok()).filter(|id|*id!=0).ok_or("Malformed stream participant")).collect::<Result<Vec<_>,_>>()?;let was_ready=dave.ready;if dave.connect(&ids)?{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}},
-							5=>{let user=id(data,"user_id")?;if user!=credentials.user.0 && audio.is_some() && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;mixer.announce(user,value)?;}},
+							11=>{let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;if ids.len()>crate::crypto::MAX_PARTICIPANTS{return Err("Too many stream participants");}let ids=ids.iter().map(|value|value.as_str().and_then(|value|value.parse().ok()).filter(|id|*id!=0).ok_or("Malformed stream participant")).collect::<Result<Vec<_>,_>>()?;let was_ready=dave.ready;if dave.connect(&ids)?{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}flush_pending_stream_audio(&mut pending_audio,&dave,&mut mixer)?;},
+							5=>{let user=id(data,"user_id")?;if user!=credentials.user.0 && audio.is_some() {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;if dave.contains(user){mixer.announce(user,value)?;}else{remember_audio_ssrc(&mut pending_audio,user,value);}}},
 							12=>{
 								let user=id(data,"user_id")?;
-								if user!=credentials.user.0 && dave.contains(user) {
-									if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
-									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {mixer.announce(user,value)?;}
+								if user!=credentials.user.0 {
+									let audio_ssrc=if audio.is_some(){data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0)}else{None};
+									if dave.contains(user) {
+										if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
+										if let Some(value)=audio_ssrc {mixer.announce(user,value)?;}
+									} else if let Some(value)=audio_ssrc {
+										// Remember the stream sender's audio SSRC until the roster admits them.
+										remember_audio_ssrc(&mut pending_audio,user,value);
+									}
 								}
 							},
-							13=>{let user=id(data,"user_id")?;receivers.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}mixer.remove(user);let was_group_member=dave.is_group_member(user);let was_ready=dave.ready;if dave.disconnect(user)?{if dave.alone(){announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.enter_sole_member_waiting()?;deadline=None;}else if was_group_member{deadline=Some(Instant::now()+Duration::from_secs(30));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}else if was_ready{dave.ready=true;deadline=None;}}},
+							13=>{let user=id(data,"user_id")?;receivers.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}mixer.remove(user);pending_audio.retain(|(id,_)|*id!=user);let was_group_member=dave.is_group_member(user);let was_ready=dave.ready;if dave.disconnect(user)?{if dave.alone(){announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);dave.enter_sole_member_waiting()?;deadline=None;}else if was_group_member{deadline=Some(Instant::now()+Duration::from_secs(30));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}else if was_ready{dave.ready=true;deadline=None;}}},
 							21=>{if number(data,"protocol_version")?!=1{return Err("Discord requested a stream encryption downgrade");}announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);let id=transition(data)?;dave.prepare_protocol(id);if id==0{if dave.session.is_ready(){dave.execute(0)?;}else if dave.alone(){dave.enter_sole_member_waiting()?;deadline=None;}else{dave.pending_protocol=None;dave.ready=false;}}else{json_send(&mut ws,json!({"op":23,"d":{"transition_id":id}})).await?;}},
 							22=>{dave.execute(transition(data)?)?;},
 							24=>{if number(data,"protocol_version")?!=1{return Err("Unsupported stream DAVE version");}
