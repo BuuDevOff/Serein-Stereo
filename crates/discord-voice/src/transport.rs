@@ -1,7 +1,7 @@
 use crate::{
 	CaptureFrame, Controls, Status,
 	crypto::{Dave, Encryption, Identity, MAX_PACKET, MAX_SIGNAL, MODE},
-	diagnostics::{Signal, Video},
+	diagnostics::{AudioReceive, Signal, Video},
 	video_codec::Codec,
 	video_receive::{
 		DecoderQueue, Encoded, Receivers, VideoSink, offer, pli, remove as remove_decoder,
@@ -326,6 +326,34 @@ pub(super) fn announce_video(
 	retain_sources(decoder, receivers);
 	Ok(())
 }
+/// Record an audio SSRC for a user not yet in the DAVE roster, replacing any earlier mapping and
+/// staying bounded by the participant limit so a stream of events cannot grow it without end.
+fn remember_audio_ssrc(pending: &mut Vec<(u64, u32)>, user: u64, ssrc: u32) {
+	if let Some(slot) = pending.iter_mut().find(|(id, _)| *id == user) {
+		slot.1 = ssrc;
+	} else if pending.len() < crate::crypto::MAX_PARTICIPANTS {
+		pending.push((user, ssrc));
+	}
+}
+/// Map any remembered audio SSRC whose user the DAVE roster now admits. The RTP path still gates
+/// on `dave.contains` and decryption, so an early mapping only takes effect once it is legitimate.
+fn flush_pending_audio(
+	pending: &mut Vec<(u64, u32)>,
+	dave: &Dave,
+	mixer: &mut crate::mixer::Mixer,
+) -> Result<(), &'static str> {
+	let mut index = 0;
+	while index < pending.len() {
+		let (user, ssrc) = pending[index];
+		if dave.contains(user) {
+			mixer.announce(user, ssrc)?;
+			pending.swap_remove(index);
+		} else {
+			index += 1;
+		}
+	}
+	Ok(())
+}
 fn discovery_probe(ssrc: u32) -> [u8; 74] {
 	let mut probe = [0; 74];
 	probe[..4].copy_from_slice(&[0, 1, 0, 70]);
@@ -478,6 +506,11 @@ async fn run_inner(
 	let mut video_tick = tokio::time::interval(Duration::from_millis(2));
 	video_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	let mut mixer = crate::mixer::Mixer::default();
+	// Audio SSRC mappings learned from a speaking (op 5) or sender (op 12) event that arrived
+	// before the user was in the DAVE roster. Discord does not re-send either once a user is a
+	// steady talker, so without this a user announced after they began speaking would stay
+	// unmapped and silent for the whole call. Flushed into the mixer as the roster admits them.
+	let mut pending_audio: Vec<(u64, u32)> = Vec::new();
 	let mut stream_playout = crate::stream_playout::Bridges::default();
 	let mut output = crate::limiter::Output::default();
 	let mut seq_ack: i64 = -1;
@@ -843,10 +876,14 @@ async fn run_inner(
 						   continue;
 					   }
 					   if rtp.payload_type!=120 {continue;}
+					   metrics.audio_receive(AudioReceive::Packets,1);
 					   let (source,seq,frame)=(rtp.ssrc,rtp.sequence,rtp.payload);
-					   let Some(user)=mixer.user(source) else{continue;};
-					   if !dave.ready || !dave.contains(user) || controls.borrow().deafened {continue;}
-					   let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&frame) else{continue;};
+					   let Some(user)=mixer.user(source) else{metrics.audio_receive(AudioReceive::UnknownSsrc,1);continue;};
+					   if !dave.ready {metrics.audio_receive(AudioReceive::NotReady,1);continue;}
+					   if !dave.contains(user) {metrics.audio_receive(AudioReceive::NotMember,1);continue;}
+					   if controls.borrow().deafened {continue;}
+					   let Ok(opus)=dave.session.decrypt(user,davey::MediaType::AUDIO,&frame) else{metrics.audio_receive(AudioReceive::DecryptFailed,1);continue;};
+					   metrics.audio_receive(AudioReceive::Pushed,1);
 					   mixer.push(source,seq,opus);
 					   metrics.finish(crate::diagnostics::Stage::Receive, start);
 				   },
@@ -915,7 +952,12 @@ async fn run_inner(
 								   },
 								   5=>{
 									   let user=id(data,"user_id")?;
-									   if user!=credentials.user.0 && dave.contains(user) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;mixer.announce(user,value)?;}
+									   if user!=credentials.user.0 {
+										   let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;
+										   // Map now if the roster already knows this user; otherwise remember the
+										   // SSRC so a steady talker announced after they began speaking is still heard.
+										   if dave.contains(user) {mixer.announce(user,value)?;} else {remember_audio_ssrc(&mut pending_audio,user,value);}
+									   }
 								   },
 								   11=>{
 									   let ids=data["user_ids"].as_array().ok_or("Missing voice participants")?;
@@ -932,9 +974,11 @@ async fn run_inner(
 											   mixer.clear();
 										   }
 									   }
+									   // The roster just grew; map any SSRC remembered before its user was admitted.
+									   flush_pending_audio(&mut pending_audio,&dave,&mut mixer)?;
 								   },
 								   13=>{
-									   let user=id(data,"user_id")?;mixer.remove(user);receivers.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}
+									   let user=id(data,"user_id")?;mixer.remove(user);receivers.remove(user);pending_audio.retain(|(id,_)|*id!=user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}
 									   let was_group_member=dave.is_group_member(user);
 									   let was_ready=dave.ready;
 									   if dave.disconnect(user)? {
@@ -996,9 +1040,15 @@ async fn run_inner(
 								   },
 								   12=>{
 									   let user=id(data,"user_id")?;
-									   if user!=credentials.user.0 && dave.contains(user) {
-										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()) {mixer.announce(user,value)?;}
-										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
+									   if user!=credentials.user.0 {
+										   let audio=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok());
+										   if dave.contains(user) {
+											   if let Some(value)=audio {mixer.announce(user,value)?;}
+											   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
+										   } else if let Some(value)=audio {
+											   // Remember the sender's audio SSRC until the roster admits them.
+											   remember_audio_ssrc(&mut pending_audio,user,value);
+										   }
 									   }
 								   },
 								   14..=20=>{},
@@ -1993,6 +2043,39 @@ mod tests {
 	use super::*;
 	use crate::video_receive::Receivers;
 	use opus2::Decoder;
+	#[test]
+	fn an_audio_ssrc_learned_before_the_roster_is_mapped_once_the_user_is_admitted() {
+		// Discord sends a speaking (op 5) or sender (op 12) event once; for a steady talker it is
+		// not repeated. If it arrives before the DAVE roster lists that user, dropping it would
+		// leave their SSRC unmapped and every audio packet silently discarded for the whole call.
+		let mut dave = Dave::new(1, None, 3).unwrap();
+		let mut mixer = crate::mixer::Mixer::default();
+		let mut pending = Vec::new();
+
+		// User 2 is not in the roster yet: the SSRC is remembered, never mapped early.
+		assert!(!dave.contains(2));
+		remember_audio_ssrc(&mut pending, 2, 222);
+		flush_pending_audio(&mut pending, &dave, &mut mixer).unwrap();
+		assert_eq!(mixer.user(222), None);
+		assert_eq!(pending.len(), 1);
+
+		// A fresh event for the same user replaces the SSRC instead of growing the buffer.
+		remember_audio_ssrc(&mut pending, 2, 333);
+		assert_eq!(pending.len(), 1);
+
+		// Admission flushes the remembered mapping; the RTP path's own gates still apply.
+		dave.connect(&[2]).unwrap();
+		flush_pending_audio(&mut pending, &dave, &mut mixer).unwrap();
+		assert_eq!(mixer.user(333), Some(2));
+		assert!(pending.is_empty());
+
+		// The buffer stays bounded however many unadmitted users arrive before admission.
+		let mut flood = Vec::new();
+		for user in 10..10 + crate::crypto::MAX_PARTICIPANTS as u64 + 50 {
+			remember_audio_ssrc(&mut flood, user, user as u32);
+		}
+		assert!(flood.len() <= crate::crypto::MAX_PARTICIPANTS);
+	}
 	#[test]
 	fn camera_transition_requests_a_keyframe_despite_the_feedback_throttle() {
 		let frame = |sequence, keyframe| crate::camera_video::Frame {

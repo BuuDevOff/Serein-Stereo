@@ -153,6 +153,26 @@ pub(crate) enum Video {
 }
 const VIDEO_SLOTS: usize = Video::CameraSendDrops as usize + 1;
 
+/// Per-cause call-audio receive counters, mirroring the video set: every silent drop in the
+/// call audio path has a slot, so an inaudible speaker can be diagnosed from one report line
+/// without any media or identity leaving the process.
+#[derive(Clone, Copy)]
+pub(crate) enum AudioReceive {
+	/// Opus RTP packets (payload 120) accepted by the transport cipher.
+	Packets,
+	/// Packets on an SSRC that no speaking (op 5) or sender (op 12) event mapped to a user.
+	UnknownSsrc,
+	/// Packets received while the DAVE session was not ready.
+	NotReady,
+	/// Packets from a user absent from the DAVE participant roster.
+	NotMember,
+	/// Packets that failed DAVE decryption (for example, no per-user decryptor yet).
+	DecryptFailed,
+	/// Decrypted packets handed to the jitter buffer and decoder.
+	Pushed,
+}
+const AUDIO_SLOTS: usize = AudioReceive::Pushed as usize + 1;
+
 /// Opt-in only; media callbacks do no additional atomic work when diagnostics are off.
 pub(crate) fn enabled() -> bool {
 	static ENABLED: OnceLock<bool> = OnceLock::new();
@@ -356,6 +376,7 @@ struct Report {
 	at_ms: u64,
 	window_ms: u64,
 	video: [u64; VIDEO_SLOTS],
+	audio_receive: [u64; AUDIO_SLOTS],
 	video_sizes: VideoSizes,
 	stream_audio: [u64; 10],
 	device_playback: [u64; 2],
@@ -421,6 +442,7 @@ impl Metrics {
 				at_ms: 0,
 				window_ms: 0,
 				video: [0; VIDEO_SLOTS],
+				audio_receive: [0; AUDIO_SLOTS],
 				video_sizes: VideoSizes::default(),
 				stream_audio: [0; 10],
 				device_playback: [0; 2],
@@ -502,6 +524,15 @@ impl Metrics {
 			return;
 		}
 		let slot = &mut self.report.video[event as usize];
+		*slot = slot.saturating_add(count);
+	}
+
+	/// Adds to one call-audio receive counter; ignored while diagnostics are off.
+	pub fn audio_receive(&mut self, event: AudioReceive, count: u64) {
+		if self.send.is_none() {
+			return;
+		}
+		let slot = &mut self.report.audio_receive[event as usize];
 		*slot = slot.saturating_add(count);
 	}
 
@@ -594,6 +625,7 @@ impl Metrics {
 		self.report.stream_ticks = [0; 8];
 		self.report.queued_audio = 0;
 		self.report.video = [0; VIDEO_SLOTS];
+		self.report.audio_receive = [0; AUDIO_SLOTS];
 		self.report.video_sizes = VideoSizes::default();
 		self.report.stream_audio = [0; 10];
 		self.report.device_playback = [0; 2];
@@ -733,6 +765,19 @@ fn write_report(report: Report, bytes: &mut usize, writer: &mut impl Write) -> b
 		));
 		line.push_str(&format!(
 			" video: packets={packets} rtx={rtx} open_failed={open_failed} not_ready={not_ready} unknown_ssrc={unknown_ssrc} incomplete={incomplete} complete={complete} decrypt_failed={decrypt_failed} gated={gated} queue_full={queue_full} keyframes={keyframes} keyframes_without_params={keyframes_without_params} pli_sent={pli_sent} awaiting_ticks={awaiting_ticks} decoder_errors={decoder_errors} pictures={pictures} picture_gap_ms={picture_gap_ms} stall_ticks={stall_ticks} decode_queue_ms={decode_queue_ms} stale_frames={stale_frames} encoded_bytes={encoded_bytes} encoded_bps={encoded_bps} receiver_reports_sent={receiver_reports_sent} nacks_sent={nacks_sent} repaired_packets={repaired_packets} playout_late={playout_late} playout_resets={playout_resets} playout_drops={playout_drops} playout_depth={playout_depth} padding_packets={padding_packets} av_audio_reports={av_audio_reports} av_video_reports={av_video_reports} av_video_synced={av_video_synced} av_offset_ms={av_offset_ms} av_device_offset_ms={av_device_offset_ms} playout_rewinds={playout_rewinds} playout_source_changes={playout_source_changes} playout_expired={playout_expired} playout_pressure={playout_pressure} playout_ahead={playout_ahead} av_timeline_rebases={av_timeline_rebases} h264_frames={h264_frames} h265_frames={h265_frames} h264_packets={h264_packets} h265_packets={h265_packets} payload_rejected={payload_rejected} codec_switches={codec_switches} session_h264={session_h264} session_h265={session_h265}"
+		));
+	}
+	if report.audio_receive.iter().any(|count| *count != 0) {
+		let [
+			packets,
+			unknown_ssrc,
+			not_ready,
+			not_member,
+			decrypt_failed,
+			pushed,
+		] = report.audio_receive;
+		line.push_str(&format!(
+			" audio_receive: packets={packets} unknown_ssrc={unknown_ssrc} not_ready={not_ready} not_member={not_member} decrypt_failed={decrypt_failed} pushed={pushed}"
 		));
 	}
 	if report.device_playback.iter().any(|value| *value != 0) {
