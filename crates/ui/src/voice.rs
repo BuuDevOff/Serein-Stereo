@@ -3608,7 +3608,9 @@ impl MessagingUi {
 			.subtitle("Your microphone and encoder, on this device. Changes apply at once.")
 			.width(440.0)
 			.show(ctx, |d| {
-				d.content(|ui| {
+				// Scroll once the sections outgrow the viewport, so the spatial cube at the bottom
+				// stays reachable on short windows instead of overflowing off-screen.
+				d.scroll(220.0, |ui| {
 					reset_section(
 						ui,
 						"Microphone boost",
