@@ -176,7 +176,12 @@ const AUDIO_SLOTS: usize = AudioReceive::Pushed as usize + 1;
 /// Opt-in only; media callbacks do no additional atomic work when diagnostics are off.
 pub(crate) fn enabled() -> bool {
 	static ENABLED: OnceLock<bool> = OnceLock::new();
-	*ENABLED.get_or_init(|| std::env::var_os("SEREIN_VOICE_DIAGNOSTICS").is_some_and(|v| v == "1"))
+	*ENABLED.get_or_init(|| {
+		// On by default in development builds so the voice console is visible from `cargo run`
+		// without an environment variable; off in tests and always opt-in for release builds.
+		std::env::var_os("SEREIN_VOICE_DIAGNOSTICS").is_some_and(|v| v == "1")
+			|| (cfg!(debug_assertions) && !cfg!(test))
+	})
 }
 
 /// Dimensions of delivered pictures only. The packed key sorts by pixel count and retains
@@ -377,6 +382,12 @@ struct Report {
 	window_ms: u64,
 	video: [u64; VIDEO_SLOTS],
 	audio_receive: [u64; AUDIO_SLOTS],
+	/// UDP datagrams received on the call socket, counted before any parsing, so an empty receive
+	/// path is distinguishable from one that drops packets at a later stage.
+	audio_rx_datagrams: u64,
+	/// Last snapshot of the call's membership: dave_ready, DAVE participants, announced clients,
+	/// MLS group members, mapped mixer sources, and pending (unmapped) audio SSRCs.
+	voice_state: [u64; 6],
 	video_sizes: VideoSizes,
 	stream_audio: [u64; 10],
 	device_playback: [u64; 2],
@@ -443,6 +454,8 @@ impl Metrics {
 				window_ms: 0,
 				video: [0; VIDEO_SLOTS],
 				audio_receive: [0; AUDIO_SLOTS],
+				audio_rx_datagrams: 0,
+				voice_state: [0; 6],
 				video_sizes: VideoSizes::default(),
 				stream_audio: [0; 10],
 				device_playback: [0; 2],
@@ -536,6 +549,22 @@ impl Metrics {
 		*slot = slot.saturating_add(count);
 	}
 
+	/// Counts one received call-socket datagram; ignored while diagnostics are off.
+	pub fn audio_datagram(&mut self) {
+		if self.send.is_none() {
+			return;
+		}
+		self.report.audio_rx_datagrams = self.report.audio_rx_datagrams.saturating_add(1);
+	}
+
+	/// Records the latest membership snapshot (overwrites); ignored while diagnostics are off.
+	pub fn voice_state(&mut self, state: [u64; 6]) {
+		if self.send.is_none() {
+			return;
+		}
+		self.report.voice_state = state;
+	}
+
 	/// Keeps the largest observed value for a maximum-style video counter.
 	pub fn video_max(&mut self, event: Video, value: u64) {
 		if self.send.is_none() {
@@ -626,6 +655,8 @@ impl Metrics {
 		self.report.queued_audio = 0;
 		self.report.video = [0; VIDEO_SLOTS];
 		self.report.audio_receive = [0; AUDIO_SLOTS];
+		self.report.audio_rx_datagrams = 0;
+		self.report.voice_state = [0; 6];
 		self.report.video_sizes = VideoSizes::default();
 		self.report.stream_audio = [0; 10];
 		self.report.device_playback = [0; 2];
@@ -765,6 +796,20 @@ fn write_report(report: Report, bytes: &mut usize, writer: &mut impl Write) -> b
 		));
 		line.push_str(&format!(
 			" video: packets={packets} rtx={rtx} open_failed={open_failed} not_ready={not_ready} unknown_ssrc={unknown_ssrc} incomplete={incomplete} complete={complete} decrypt_failed={decrypt_failed} gated={gated} queue_full={queue_full} keyframes={keyframes} keyframes_without_params={keyframes_without_params} pli_sent={pli_sent} awaiting_ticks={awaiting_ticks} decoder_errors={decoder_errors} pictures={pictures} picture_gap_ms={picture_gap_ms} stall_ticks={stall_ticks} decode_queue_ms={decode_queue_ms} stale_frames={stale_frames} encoded_bytes={encoded_bytes} encoded_bps={encoded_bps} receiver_reports_sent={receiver_reports_sent} nacks_sent={nacks_sent} repaired_packets={repaired_packets} playout_late={playout_late} playout_resets={playout_resets} playout_drops={playout_drops} playout_depth={playout_depth} padding_packets={padding_packets} av_audio_reports={av_audio_reports} av_video_reports={av_video_reports} av_video_synced={av_video_synced} av_offset_ms={av_offset_ms} av_device_offset_ms={av_device_offset_ms} playout_rewinds={playout_rewinds} playout_source_changes={playout_source_changes} playout_expired={playout_expired} playout_pressure={playout_pressure} playout_ahead={playout_ahead} av_timeline_rebases={av_timeline_rebases} h264_frames={h264_frames} h265_frames={h265_frames} h264_packets={h264_packets} h265_packets={h265_packets} payload_rejected={payload_rejected} codec_switches={codec_switches} session_h264={session_h264} session_h265={session_h265}"
+		));
+	}
+	if report.audio_rx_datagrams != 0 || report.voice_state != [0; 6] {
+		let [
+			dave_ready,
+			participants,
+			announced,
+			group_members,
+			mixer_sources,
+			pending_audio,
+		] = report.voice_state;
+		line.push_str(&format!(
+			" voice_state: datagrams={} dave_ready={dave_ready} participants={participants} announced={announced} group_members={group_members} mixer_sources={mixer_sources} pending_audio={pending_audio}",
+			report.audio_rx_datagrams
 		));
 	}
 	if report.audio_receive.iter().any(|count| *count != 0) {

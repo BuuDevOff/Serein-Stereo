@@ -1,4 +1,9 @@
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+// Release builds detach from the console (a GUI app). Debug builds keep the console subsystem so
+// voice diagnostics and panics are visible in a terminal during development.
+#![cfg_attr(
+	all(target_os = "windows", not(debug_assertions)),
+	windows_subsystem = "windows"
+)]
 #[cfg(feature = "demo")]
 mod access_marks_demo;
 mod app_settings;

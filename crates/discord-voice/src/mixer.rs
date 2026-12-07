@@ -56,6 +56,10 @@ impl Mixer {
 	pub fn remove(&mut self, user: u64) {
 		self.speakers.retain(|s| s.user != user);
 	}
+	/// Number of SSRCs currently mapped to speakers; diagnostics only.
+	pub fn sources(&self) -> usize {
+		self.speakers.len()
+	}
 	pub fn user(&self, ssrc: u32) -> Option<u64> {
 		self.speakers
 			.iter()

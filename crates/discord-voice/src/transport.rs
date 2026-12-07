@@ -851,12 +851,15 @@ async fn run_inner(
 							   emit(Status::Speaking(Box::new(users))).map_err(|_|"Call interface closed")?;
 							   last_speakers=users;
 						   }
+						   let [participants,announced,group_members]=dave.roster_counts();
+						   metrics.voice_state([u64::from(dave.ready),participants,announced,group_members,mixer.sources() as u64,pending_audio.len() as u64]);
 						   speakers_at=now+Duration::from_millis(100);
 					   }
 				   },
 				   result=async {match &udp {Some(socket)=>socket.recv(&mut packet).await,None=>std::future::pending().await}}=>{
 					   let length=match result {Ok(length)=>length,Err(error) if transient_receive(&error)=>continue,Err(_)=>return Err("Voice UDP receive failed")};
 					   if length>MAX_PACKET {continue;}
+					   metrics.audio_datagram();
 					   if discovering {
 						   let (address,port)=discovery(&packet[..length],ssrc)?;
 						   json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":if video_capable{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120}),json!({"name":"H264","type":"video","priority":1000,"payload_type":101,"rtx_payload_type":102,"encode":camera.is_some(),"decode":decoder.is_some()})]}else{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})]}}})).await?;

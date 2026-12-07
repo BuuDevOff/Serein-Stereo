@@ -422,6 +422,18 @@ impl Dave {
 	pub fn contains(&self, user: u64) -> bool {
 		self.participants.contains(&user)
 	}
+	/// Diagnostic-only membership sizes: announced DAVE participants, announced clients, and MLS
+	/// group members. A group smaller than the participant list means a speaker whose audio cannot
+	/// be decrypted on this client.
+	pub fn roster_counts(&self) -> [u64; 3] {
+		[
+			self.participants.len() as u64,
+			self.announced.len() as u64,
+			self.session
+				.get_user_ids()
+				.map_or(0, |ids| ids.len() as u64),
+		]
+	}
 	/// Only this device remains announced in the call.
 	pub fn alone(&self) -> bool {
 		self.announced.len() == 1
