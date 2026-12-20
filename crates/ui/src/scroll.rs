@@ -120,6 +120,26 @@ pub struct Session {
 	ignore_press: bool,
 }
 
+/// The persistent id of the scroll area `attach` builds for `salt`, so a caller can load its
+/// [`egui::scroll_area::State`] (for the current offset) before showing it.
+pub fn area_id(ui: &egui::Ui, salt: impl AsIdSalt + Copy) -> egui::Id {
+	ui.make_persistent_id(IdSalt::new(salt))
+}
+
+/// Vertical offset delta, in points, that keeps the anchored row visually fixed when the row list
+/// `prev` becomes `next`: the net number of rows inserted above the anchor (negative if removed)
+/// times `row_height`. Rows carry stable keys. If the anchored row itself was removed, the nearest
+/// following row that survives is anchored instead; 0.0 if nothing in `prev` from the anchor down
+/// survives (nothing to hold onto) or the anchor is out of range.
+pub fn anchor_delta(prev: &[u64], next: &[u64], anchor: usize, row_height: f32) -> f32 {
+	for (old, key) in prev.iter().enumerate().skip(anchor) {
+		if let Some(new) = next.iter().position(|candidate| candidate == key) {
+			return (new as f32 - old as f32) * row_height;
+		}
+	}
+	0.0
+}
+
 /// Scroll speed in points per second for a cursor `offset` points from the drive origin.
 /// Signed like `offset`. Dead zone is a gate, not subtracted.
 pub fn speed(offset: f32) -> f32 {
@@ -321,4 +341,47 @@ impl Session {
 
 fn clamped_away(requested: f32, current: f32, next: f32) -> bool {
 	(requested - current).abs() > 0.5 && (next - current).signum() == (requested - current).signum()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::anchor_delta;
+
+	const H: f32 = 32.0;
+
+	#[test]
+	fn anchor_compensates_rows_added_and_removed_above_it() {
+		// Anchor is index 2, key 30. An unchanged layout holds it still; two rows inserted above it
+		// push it to index 4 (scroll down two rows); removing the two rows above pulls it up two.
+		let prev = [10, 20, 30, 40];
+		assert_eq!(anchor_delta(&prev, &prev, 2, H), 0.0);
+		let inserted = [10, 11, 12, 20, 30, 40];
+		assert_eq!(anchor_delta(&prev, &inserted, 2, H), 2.0 * H);
+		let removed = [30, 40];
+		assert_eq!(anchor_delta(&prev, &removed, 2, H), -2.0 * H);
+	}
+
+	#[test]
+	fn a_change_below_the_anchor_does_not_move_it() {
+		let prev = [10, 20, 30, 40];
+		let changed_below = [10, 20, 30, 41, 42, 43];
+		assert_eq!(anchor_delta(&prev, &changed_below, 1, H), 0.0);
+	}
+
+	#[test]
+	fn a_removed_anchor_falls_through_to_the_next_survivor() {
+		// Anchor key 20 (index 1) is gone; the next surviving row is key 30, which moved up one, so
+		// the view follows it rather than jumping.
+		let prev = [10, 20, 30, 40];
+		let next = [10, 30, 40];
+		assert_eq!(anchor_delta(&prev, &next, 1, H), (1.0 - 2.0) * H);
+	}
+
+	#[test]
+	fn nothing_to_hold_onto_or_out_of_range_yields_no_shift() {
+		let prev = [10, 20, 30];
+		assert_eq!(anchor_delta(&prev, &[70, 80], 1, H), 0.0); // no survivor from the anchor down
+		assert_eq!(anchor_delta(&prev, &[10, 20, 30], 9, H), 0.0); // anchor out of range
+		assert_eq!(anchor_delta(&[], &[1, 2], 0, H), 0.0); // empty previous list
+	}
 }

@@ -217,6 +217,12 @@ pub(super) struct Cache {
 	rows: Vec<CachedRow>,
 	/// Listed text conversations in sidebar order, for previous/next channel shortcuts.
 	order: Vec<Id>,
+	/// Stable per-row keys of the previous and current layout, and whether the layout just changed.
+	/// Scroll anchoring reads these to keep the hovered row fixed when voice-roster churn inserts or
+	/// removes rows above it (see the anchoring block in `channel_list`).
+	anchor_prev: Vec<u64>,
+	anchor_curr: Vec<u64>,
+	anchor_dirty: bool,
 }
 impl Cache {
 	pub(super) fn invalidate(&mut self) {
@@ -531,6 +537,24 @@ fn eyebrow_row(
 	(response.response.rect, clicked)
 }
 
+/// A stable identity for one laid-out row, so scroll anchoring can follow the same logical row
+/// across a rebuild even as the roster churns. Channels and categories key on their id, participants
+/// on channel and user, so inserting or removing a participant never changes another row's key.
+fn row_key(row: &Row) -> u64 {
+	use std::hash::{Hash, Hasher};
+	let mut hasher = std::collections::hash_map::DefaultHasher::new();
+	match row {
+		Row::Heading(heading) => (0u8, heading.key()).hash(&mut hasher),
+		Row::Requests(..) => 1u8.hash(&mut hasher),
+		Row::Category(channel, _) => (2u8, channel.id.0).hash(&mut hasher),
+		Row::Channel(channel, ..) => (3u8, channel.id.0).hash(&mut hasher),
+		Row::Participant(entry) => {
+			(4u8, entry.channel.0, entry.participant.user.0).hash(&mut hasher)
+		}
+	}
+	hasher.finish()
+}
+
 fn shelf_row(rows: &[CachedRow], index: usize) -> bool {
 	match rows.get(index).copied() {
 		Some(CachedRow::Heading(heading)) => heading.shelf(),
@@ -734,6 +758,11 @@ impl MessagingUi {
 					rows.extend(entries.into_iter().map(Row::Participant));
 				}
 			}
+			// Record the new layout's row keys for scroll anchoring, keeping the previous set so the
+			// render pass below can measure how far the anchored row moved.
+			self.channel_cache.anchor_prev = std::mem::take(&mut self.channel_cache.anchor_curr);
+			self.channel_cache.anchor_curr = rows.iter().map(row_key).collect();
+			self.channel_cache.anchor_dirty = true;
 			// Rosters lift their channels out of the tree, so each id appears once.
 			self.channel_cache.order.clear();
 			self.channel_cache
@@ -794,18 +823,56 @@ impl MessagingUi {
 			+ usize::from(empty_dms)
 			+ banner_rows
 			+ usize::from(browse.is_some());
+		// Scroll anchoring. When the layout just changed (a voice participant joined, left or moved),
+		// keep the row under the cursor — or the top row if the pointer is away — visually fixed, so
+		// live roster churn above the viewport does not drag the list out from under the user. Guild
+		// lists only; direct messages do not churn this way. DMs keep egui's plain offset.
+		let scroll_salt = ("channel-list", self.guild);
+		let mut anchor_offset = None;
+		let layout_changed = std::mem::take(&mut self.channel_cache.anchor_dirty);
+		if layout_changed && !dm_list {
+			let prev = &self.channel_cache.anchor_prev;
+			if !prev.is_empty()
+				&& let Some(scroll) = egui::scroll_area::State::load(
+					ui.ctx(),
+					crate::scroll::area_id(ui, scroll_salt),
+				) {
+				let offset = scroll.clamped_offset().y.max(0.0);
+				let lead = banner_rows + usize::from(browse.is_some());
+				let rect = ui.available_rect_before_wrap();
+				let render_row = ui
+					.ctx()
+					.pointer_hover_pos()
+					.filter(|pointer| rect.contains(*pointer))
+					.map_or((offset / row_height).floor(), |pointer| {
+						((pointer.y - rect.top() + offset) / row_height).floor()
+					})
+					.max(0.0) as usize;
+				let anchor = render_row.saturating_sub(lead).min(prev.len() - 1);
+				let delta = crate::scroll::anchor_delta(
+					prev,
+					&self.channel_cache.anchor_curr,
+					anchor,
+					row_height,
+				);
+				if delta.abs() > f32::EPSILON {
+					anchor_offset = Some((offset + delta).max(0.0));
+				}
+			}
+		}
+		let mut scroll_area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+		if let Some(offset) = anchor_offset {
+			scroll_area = scroll_area.vertical_scroll_offset(offset);
+		}
 		let previous_spacing = ui.spacing().item_spacing.y;
 		ui.spacing_mut().item_spacing.y = 0.0;
 		let mut drop_rows = Vec::new();
 		let mut pinned_rows = Vec::new();
-		let output = self
-			.scroll
-			.attach(
-				ui,
-				("channel-list", self.guild),
-				egui::ScrollArea::vertical().auto_shrink([false, false]),
-			)
-			.show_rows(ui, row_height, row_count, |ui, range| {
+		let output = self.scroll.attach(ui, scroll_salt, scroll_area).show_rows(
+			ui,
+			row_height,
+			row_count,
+			|ui, range| {
 				let dragging = if dm_list {
 					egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx())
 						.is_some_and(|drag| drag.generation == state.generation)
@@ -1644,7 +1711,8 @@ impl MessagingUi {
 						}
 					}
 				}
-			});
+			},
+		);
 		// Rendered outside the virtualized list so a voice participant's open context menu
 		// survives the roster scrolling or reordering under it on a busy server.
 		self.show_voice_roster_menu(ui, state);
