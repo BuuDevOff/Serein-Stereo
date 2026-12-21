@@ -34,7 +34,12 @@ pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
-pub use reading_preferences::{ReadingPreferences, TextSizes};
+pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
+mod composer_tweaks;
+pub use composer_tweaks::{
+	MAX_TEXT_REPLACE_FIND_CHARS, MAX_TEXT_REPLACE_REPLACEMENT_CHARS, MAX_TEXT_REPLACE_RULES,
+	MAX_TEXT_REPLACE_TOTAL_BYTES, TextReplaceRule, UsernameDisplay,
+};
 mod cache_preferences;
 pub use cache_preferences::*;
 pub mod badges;
@@ -389,6 +394,9 @@ pub struct Channel {
 	pub name: String,
 	pub kind: u8,
 	pub recipients: Vec<User>,
+	/// Group DM owner or thread creator; absent when the service omitted it.
+	#[serde(default)]
+	pub owner: Option<Id>,
 	/// Unofficial service member-list identity; absent when permission metadata is missing.
 	pub member_list_id: Option<String>,
 	/// Thread reply count reported by the service; None for non-threads or unknown.
@@ -412,8 +420,48 @@ impl Channel {
 			+ self.recipients.capacity() * size_of::<User>()
 			+ self.recipients.iter().map(User::heap_bytes).sum::<usize>()
 	}
+	pub fn is_stage(&self) -> bool {
+		self.kind == 13
+	}
+	pub fn is_guild_voice(&self) -> bool {
+		matches!(self.kind, 2 | 13)
+	}
 	pub fn supports_text(&self) -> bool {
-		matches!(self.kind, 0..=3 | 5 | 10..=12)
+		matches!(self.kind, 0..=3 | 5 | 10..=13)
+	}
+}
+
+pub const MAX_STAGE_TOPIC_CHARS: usize = 120;
+pub const MAX_STAGE_INSTANCES: usize = 256;
+pub const MAX_STAGE_INSTANCES_BYTES: usize = 64 * 1024;
+pub const STAGE_PRIVACY_GUILD_ONLY: u8 = 2;
+
+pub fn valid_stage_topic(topic: &str) -> bool {
+	let trimmed = topic.trim();
+	!trimmed.is_empty()
+		&& trimmed.chars().count() <= MAX_STAGE_TOPIC_CHARS
+		&& !trimmed.chars().any(char::is_control)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StageInstance {
+	pub id: Id,
+	pub guild_id: Id,
+	pub channel_id: Id,
+	pub topic: String,
+	pub privacy_level: u8,
+}
+
+impl StageInstance {
+	pub fn bytes(&self) -> usize {
+		size_of::<Self>() + self.topic.capacity()
+	}
+
+	pub fn valid(&self) -> bool {
+		self.id.0 != 0
+			&& self.guild_id.0 != 0
+			&& self.channel_id.0 != 0
+			&& valid_stage_topic(&self.topic)
 	}
 }
 #[derive(Clone)]
@@ -434,6 +482,8 @@ pub struct ChannelPatch {
 	pub slowmode: Patch<u16>,
 	/// Channel updates carry whole objects, so present tags replace the known ones.
 	pub tags: Patch<Box<forum::Tags>>,
+	/// Group DM ownership changes; absent when the service omitted it.
+	pub owner: Patch<Id>,
 }
 /// The command invocation that produced an application response message.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -668,10 +718,26 @@ pub struct OwnPresence {
 	pub custom_status: String,
 	/// Custom-status clear deadline, unix milliseconds. The gateway presence opcode does not carry it.
 	pub expires_at_ms: Option<u64>,
+	/// When a timed status (Do Not Disturb) reverts to Online, unix milliseconds. Discord keeps it in
+	/// account settings only; the gateway presence opcode does not carry it.
+	pub status_expires_at_ms: Option<u64>,
 }
 impl OwnPresence {
 	pub fn valid(&self) -> bool {
 		self.custom_status.is_empty() || valid_presence_text(&self.custom_status)
+	}
+	/// Ends a timed status once `now_ms` reaches its deadline: the status returns to Online, as
+	/// Discord does. Returns the status that ended, or `None` when nothing was due or it was Online.
+	pub fn expire_status(&mut self, now_ms: u64) -> Option<PresenceStatus> {
+		if self
+			.status_expires_at_ms
+			.is_none_or(|expires| now_ms < expires)
+		{
+			return None;
+		}
+		self.status_expires_at_ms = None;
+		let ended = std::mem::take(&mut self.status);
+		(ended != PresenceStatus::Online).then_some(ended)
 	}
 }
 
@@ -1032,6 +1098,26 @@ mod presence_tests {
 		assert_eq!(presence.custom_status.len(), 512);
 		presence.custom_status.clear();
 		assert!(presence.valid());
+	}
+
+	#[test]
+	fn timed_status_returns_to_online_only_once_due() {
+		let mut presence = OwnPresence {
+			status: PresenceStatus::DoNotDisturb,
+			custom_status: "Heads down".into(),
+			status_expires_at_ms: Some(1_000),
+			..Default::default()
+		};
+		assert_eq!(presence.expire_status(999), None);
+		assert_eq!(presence.status, PresenceStatus::DoNotDisturb);
+		assert_eq!(
+			presence.expire_status(1_000),
+			Some(PresenceStatus::DoNotDisturb)
+		);
+		assert_eq!(presence.status, PresenceStatus::Online);
+		assert_eq!(presence.status_expires_at_ms, None);
+		assert_eq!(presence.custom_status, "Heads down");
+		assert_eq!(presence.expire_status(u64::MAX), None);
 	}
 
 	#[test]

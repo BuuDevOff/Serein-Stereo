@@ -25,6 +25,8 @@ use windows_capture::{
 
 #[path = "audio_windows.rs"]
 mod audio;
+#[path = "capture_windows_dxgi.rs"]
+mod dxgi;
 
 fn monitor_id(monitor: &Monitor) -> u64 {
 	u64::try_from(monitor.as_raw_hmonitor() as usize).unwrap_or(0)
@@ -102,7 +104,7 @@ struct Flags {
 	next_frame: Instant,
 	interval: Duration,
 	/// The selected quality: a source over the sharing budget is fitted into it.
-	settings: CaptureSettings,
+	quality: tokio::sync::watch::Receiver<CaptureSettings>,
 }
 
 struct Handler(Flags);
@@ -125,6 +127,12 @@ impl GraphicsCaptureApiHandler for Handler {
 			return Ok(());
 		}
 		let now = Instant::now();
+		let settings = *self.0.quality.borrow_and_update();
+		let interval = Duration::from_secs_f64(1.0 / f64::from(settings.fps));
+		if interval != self.0.interval {
+			self.0.interval = interval;
+			self.0.next_frame = now;
+		}
 		if now + Duration::from_millis(2) < self.0.next_frame
 			|| self.0.pending.swap(true, Ordering::AcqRel)
 		{
@@ -165,7 +173,7 @@ impl GraphicsCaptureApiHandler for Handler {
 		// displays, or a 4K window whose border and title bar push its rectangle past the
 		// budget — is fitted into the selected quality as it is copied out, so the queue, the
 		// local preview and the encoder keep that bound instead of the share failing.
-		let (picture_width, picture_height) = shared_picture(self.0.settings, width, height);
+		let (picture_width, picture_height) = shared_picture(settings, width, height);
 		let data = if (picture_width, picture_height) == (width, height) {
 			let Some(data_len) = row_bytes.checked_mul(height as usize) else {
 				self.0.stop.store(true, Ordering::Release);
@@ -214,8 +222,13 @@ impl GraphicsCaptureApiHandler for Handler {
 	}
 }
 
+enum Backend {
+	GraphicsCapture(CaptureControl<Handler, &'static str>),
+	Dxgi(dxgi::DxgiCapture),
+}
+
 pub(crate) struct Capture {
-	control: Option<CaptureControl<Handler, &'static str>>,
+	backend: Option<Backend>,
 	audio: Option<audio::Audio>,
 }
 
@@ -225,10 +238,12 @@ impl Capture {
 	#[allow(clippy::too_many_arguments)] // One capture's output, stop, readiness, audio and consent flags.
 	pub(crate) fn start(
 		settings: CaptureSettings,
+		quality: tokio::sync::watch::Receiver<CaptureSettings>,
 		frames: SyncSender<RawFrame>,
 		audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
 		stop: Arc<AtomicBool>,
 		ready: Arc<AtomicBool>,
+		audio_active: Arc<AtomicBool>,
 		audio_epoch: Arc<AtomicU64>,
 		pending: Arc<AtomicBool>,
 		// The worker's cancellation: a stopped share gives up a pending consent wait.
@@ -251,7 +266,15 @@ impl Capture {
 					.into_iter()
 					.find(|monitor| monitor_id(monitor) == id)
 					.ok_or("Selected display is no longer available")?;
-				start_item(settings, monitor, frames, stop.clone(), pending, cancel)
+				start_display(
+					settings,
+					quality,
+					monitor,
+					frames,
+					stop.clone(),
+					pending,
+					cancel,
+				)
 			}
 			SourceId::Window(id) => {
 				let window = Window::enumerate()
@@ -259,8 +282,22 @@ impl Capture {
 					.into_iter()
 					.find(|window| window_id(window) == id)
 					.ok_or("Selected window is no longer available")?;
-				window_process = window.process_id().ok();
-				start_item(settings, window, frames, stop.clone(), pending, cancel)
+				if audio.is_some() {
+					window_process = Some(
+						window
+							.process_id()
+							.map_err(|_| "Could not identify the window's audio source")?,
+					);
+				}
+				start_item(
+					settings,
+					quality,
+					window,
+					frames,
+					stop.clone(),
+					pending,
+					cancel,
+				)
 			}
 			#[allow(unreachable_patterns)] // Portal may be absent from platform-scoped models.
 			_ => return Err("The desktop screen picker is available only on Linux".into()),
@@ -270,6 +307,7 @@ impl Capture {
 				send,
 				stop,
 				ready,
+				audio_active,
 				audio_epoch,
 				window_process,
 			)?);
@@ -290,6 +328,86 @@ impl Capture {
 			),
 			audio::Audio::failure,
 		)
+	}
+}
+
+/// A Windows capture with its own frame mailbox and audio admission flag.
+pub(in crate::screen) struct Session {
+	native: Capture,
+	frames: std::sync::mpsc::Receiver<RawFrame>,
+	stop: Arc<AtomicBool>,
+	pending: Arc<AtomicBool>,
+	audio_active: Arc<AtomicBool>,
+	quality: tokio::sync::watch::Sender<CaptureSettings>,
+}
+
+impl Session {
+	pub(in crate::screen) fn start(
+		settings: CaptureSettings,
+		audio: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
+		ready: Arc<AtomicBool>,
+		audio_epoch: Arc<AtomicU64>,
+		cancel: Arc<AtomicBool>,
+		active: bool,
+	) -> Result<Self, Cow<'static, str>> {
+		let (send, frames) = std::sync::mpsc::sync_channel(1);
+		let stop = Arc::new(AtomicBool::new(false));
+		let pending = Arc::new(AtomicBool::new(false));
+		let audio_active = Arc::new(AtomicBool::new(active));
+		let (quality, capture_quality) = tokio::sync::watch::channel(settings);
+		let native = Capture::start(
+			settings,
+			capture_quality,
+			send,
+			audio,
+			stop.clone(),
+			ready,
+			audio_active.clone(),
+			audio_epoch,
+			pending.clone(),
+			cancel,
+		)?;
+		Ok(Self {
+			native,
+			frames,
+			stop,
+			pending,
+			audio_active,
+			quality,
+		})
+	}
+
+	pub(in crate::screen) fn failure(&self) -> Option<Cow<'static, str>> {
+		if self.native.failed() {
+			Some(self.native.failure())
+		} else if self.stop.load(Ordering::Acquire) {
+			Some("The selected screen or window stopped sharing".into())
+		} else {
+			None
+		}
+	}
+
+	pub(in crate::screen) fn frame(
+		&self,
+		timeout: Duration,
+	) -> Result<RawFrame, std::sync::mpsc::RecvTimeoutError> {
+		let frame = self.frames.recv_timeout(timeout)?;
+		self.pending.store(false, Ordering::Release);
+		Ok(frame)
+	}
+
+	pub(in crate::screen) fn set_quality(&self, settings: CaptureSettings) {
+		self.quality.send_replace(settings);
+	}
+
+	pub(in crate::screen) fn start_audio(&self) {
+		self.audio_active.store(true, Ordering::Release);
+	}
+}
+
+impl Drop for Session {
+	fn drop(&mut self) {
+		self.stop.store(true, Ordering::Release);
 	}
 }
 
@@ -340,9 +458,70 @@ fn shared_picture(settings: CaptureSettings, width: u32, height: u32) -> (u32, u
 	(fitted.width, fitted.height)
 }
 
+#[allow(clippy::too_many_arguments)] // One display capture's output, stop, readiness and cancellation flags.
+fn start_display(
+	settings: CaptureSettings,
+	quality: tokio::sync::watch::Receiver<CaptureSettings>,
+	monitor: Monitor,
+	frames: SyncSender<RawFrame>,
+	stop: Arc<AtomicBool>,
+	pending: Arc<AtomicBool>,
+	cancel: Arc<AtomicBool>,
+) -> Result<Capture, &'static str> {
+	let Some((width, height)) = monitor.dimensions() else {
+		return Err("Selected source dimensions are unavailable");
+	};
+	// The source bound applies here: DXGI refuses pictures over the sharing budget and
+	// falls back to Graphics Capture, which fits them into the selected quality.
+	if width == 0 || height == 0 || width > MAX_SOURCE_WIDTH || height > MAX_SOURCE_HEIGHT {
+		return Err("Selected screen or window is too large to share");
+	}
+	// Check Windows's per-application screen-capture consent before selecting any capture
+	// backend so an owner denial blocks both DXGI and Windows Graphics Capture.
+	request_access(&cancel)?;
+	if dxgi::should_use_dxgi_for_display(GraphicsCaptureApi::is_border_settings_supported().ok()) {
+		match dxgi::DxgiCapture::start(
+			settings,
+			quality.clone(),
+			monitor.as_raw_hmonitor() as usize,
+			frames.clone(),
+			stop.clone(),
+			pending.clone(),
+			&cancel,
+		) {
+			Ok(capture) => {
+				if std::env::var_os("SEREIN_VOICE_DIAGNOSTICS").is_some_and(|value| value == "1") {
+					eprintln!("[Serein voice Screen] capture_backend=dxgi_duplication");
+				}
+				return Ok(Capture {
+					backend: Some(Backend::Dxgi(capture)),
+					audio: None,
+				});
+			}
+			Err(dxgi::StartError::Cancelled) => return Err("Screen sharing was cancelled"),
+			Err(dxgi::StartError::Fallback(reason, code)) => {
+				if std::env::var_os("SEREIN_VOICE_DIAGNOSTICS").is_some_and(|value| value == "1") {
+					match code {
+						Some(code) => {
+							eprintln!(
+								"[Serein voice Screen] dxgi_fallback_to_wgc={reason} (0x{code:08X})"
+							);
+						}
+						None => {
+							eprintln!("[Serein voice Screen] dxgi_fallback_to_wgc={reason}");
+						}
+					}
+				}
+			}
+		}
+	}
+	start_item_checked(settings, quality, monitor, frames, stop, pending)
+}
+
 #[allow(clippy::too_many_arguments)] // One capture's stop, readiness, audio and cancellation flags.
 fn start_item<T>(
 	settings: CaptureSettings,
+	quality: tokio::sync::watch::Receiver<CaptureSettings>,
 	item: T,
 	frames: SyncSender<RawFrame>,
 	stop: Arc<AtomicBool>,
@@ -364,6 +543,20 @@ where
 	// Windows 11 keeps a per-application consent; an application that never asks is denied and
 	// the Settings page lists no request. Asking here shows the system prompt once.
 	request_access(&cancel)?;
+	start_item_checked(settings, quality, item, frames, stop, pending)
+}
+
+fn start_item_checked<T>(
+	settings: CaptureSettings,
+	quality: tokio::sync::watch::Receiver<CaptureSettings>,
+	item: T,
+	frames: SyncSender<RawFrame>,
+	stop: Arc<AtomicBool>,
+	pending: Arc<AtomicBool>,
+) -> Result<Capture, &'static str>
+where
+	T: NativeSource,
+{
 	// The item conversion can still refuse the source (a protected window, for example).
 	item.probe()?;
 	let flags = Flags {
@@ -372,7 +565,7 @@ where
 		pending,
 		next_frame: Instant::now(),
 		interval: Duration::from_secs_f64(1.0 / f64::from(settings.fps)),
-		settings,
+		quality,
 	};
 	let cursor =
 		if settings.cursor && GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {
@@ -406,7 +599,7 @@ where
 	);
 	let control = Handler::start_free_threaded(native).map_err(|error| start_failure(&error))?;
 	Ok(Capture {
-		control: Some(control),
+		backend: Some(Backend::GraphicsCapture(control)),
 		audio: None,
 	})
 }
@@ -414,8 +607,12 @@ where
 impl Drop for Capture {
 	fn drop(&mut self) {
 		self.audio.take();
-		if let Some(control) = self.control.take() {
-			let _ = control.stop();
+		match self.backend.take() {
+			Some(Backend::GraphicsCapture(control)) => {
+				let _ = control.stop();
+			}
+			Some(Backend::Dxgi(capture)) => drop(capture),
+			None => {}
 		}
 	}
 }

@@ -205,6 +205,35 @@ pub(crate) fn spoiler_cover(ui: &egui::Ui, rect: Rect) {
 	);
 }
 
+/// Paints the classic Discord-style dark scrim and centered "SPOILER" pill over blurred media.
+pub(crate) fn paint_spoiler_overlay(ui: &egui::Ui, rect: Rect, radius: u8, hovered: bool) {
+	let scrim = if hovered {
+		egui::Color32::from_black_alpha(64)
+	} else {
+		egui::Color32::from_black_alpha(96)
+	};
+	let painter = ui.painter().with_clip_rect(rect);
+	painter.rect_filled(rect, radius, scrim);
+
+	let label = crate::i18n::translate("attachments-spoiler-label").to_uppercase();
+	let font = egui::FontId::new(12.5, design::semibold_family(ui.ctx()));
+	let galley = painter.layout_no_wrap(label, font, egui::Color32::WHITE);
+	let pad = egui::vec2(14.0, 6.0);
+	let pill_size = (galley.size() + pad * 2.0).min(rect.size());
+	let pill_rect = Rect::from_center_size(rect.center(), pill_size);
+	let pill_fill = if hovered {
+		egui::Color32::from_black_alpha(220)
+	} else {
+		egui::Color32::from_black_alpha(185)
+	};
+	painter.rect_filled(pill_rect, pill_size.y * 0.5, pill_fill);
+	painter.galley(
+		pill_rect.center() - galley.size() * 0.5,
+		galley,
+		egui::Color32::WHITE,
+	);
+}
+
 /// Card for a file that will be uploaded with the next message.
 pub fn pending_card(
 	ui: &mut egui::Ui,
@@ -494,6 +523,7 @@ pub fn show(
 		demo,
 		surface,
 		card_surface,
+		None,
 	);
 }
 
@@ -511,6 +541,7 @@ pub(crate) fn show_subset(
 	demo: bool,
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
+	mut spoiler_reveals: Option<&mut Vec<Id>>,
 ) {
 	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
 		if group[0].is_image() {
@@ -521,6 +552,33 @@ pub(crate) fn show_subset(
 					ui.horizontal_top(|ui| {
 						for attachment in row {
 							ui.push_id(("attachment", attachment.id), |ui| {
+								let concealed =
+									spoiler_reveals.as_deref().is_some_and(|revealed| {
+										crate::embeds::attachment_spoiler(attachment)
+											&& !revealed.contains(&attachment.id)
+									});
+								if concealed {
+									let response = images.show_spoiler_media(
+										ui,
+										&attachment.media,
+										artwork_size(attachment, size),
+										demo,
+										if columns == 3 {
+											Surface::Banner
+										} else {
+											Surface::Inline
+										},
+									);
+									surface.keep(&response);
+									if response.clicked()
+										&& let Some(revealed) = spoiler_reveals.as_deref_mut()
+										&& !revealed.contains(&attachment.id)
+										&& revealed.len() < model::MAX_ATTACHMENTS
+									{
+										revealed.push(attachment.id);
+									}
+									return;
+								}
 								let image = images
 									.show_media(
 										ui,
@@ -599,9 +657,33 @@ pub(crate) fn show_subset(
 			for attachment in group {
 				ui.push_id(("attachment", attachment.id), |ui| {
 					if attachment.is_video() {
-						let response = video.show(ui, message, attachment, download, opening, demo);
-						surface.keep(&response);
-						media_context_menu(&response, attachment, download, opening, demo);
+						let concealed = spoiler_reveals.as_deref().is_some_and(|revealed| {
+							crate::embeds::attachment_spoiler(attachment)
+								&& !revealed.contains(&attachment.id)
+						});
+						if concealed {
+							let response = video.show_spoiler(ui, attachment);
+							surface.keep(&response);
+							if response.clicked()
+								&& let Some(revealed) = spoiler_reveals.as_deref_mut()
+								&& !revealed.contains(&attachment.id)
+								&& revealed.len() < model::MAX_ATTACHMENTS
+							{
+								revealed.push(attachment.id);
+							}
+						} else {
+							let response = video.show(
+								ui,
+								message,
+								attachment,
+								crate::video::VideoOrigin::Attachment,
+								download,
+								opening,
+								demo,
+							);
+							surface.keep(&response);
+							media_context_menu(&response, attachment, download, opening, demo);
+						}
 					} else if attachment.is_audio() {
 						let response = audio.show(
 							ui,
@@ -634,6 +716,40 @@ pub(crate) fn show_subset(
 		}
 	}
 }
+
+pub(crate) const EMOJI_DISPLAY_EDGE: f32 = 48.0;
+pub(crate) const STICKER_DISPLAY_EDGE: f32 = 160.0;
+
+/// A single embeddable share can use Discord's media proxy directly. Keep
+/// APNG conversion, Lottie previews and multi-image galleries on the upload path.
+pub(crate) fn compact_artwork_link(draft: &str) -> Option<String> {
+	let draft = draft.trim();
+	let (asset, name, bytes) = model::ImageShare::markdown_prefix(draft)?;
+	if bytes != draft.len() {
+		return None;
+	}
+	let url = match asset {
+		model::ImageShare::Emoji { .. } => asset.url()?,
+		// Only new drafts identify static PNGs. The upload worker inspects
+		// unmarked PNGs for animation before deciding whether to convert to GIF.
+		model::ImageShare::Sticker { id, format_type: 1 }
+			if draft.ends_with("?animated=false)") =>
+		{
+			format!("https://media.discordapp.net/stickers/{id}.png?size={STICKER_DISPLAY_EDGE}")
+		}
+		model::ImageShare::Sticker { id, format_type: 4 } => {
+			format!("https://media.discordapp.net/stickers/{id}.gif?size={STICKER_DISPLAY_EDGE}")
+		}
+		_ => return None,
+	};
+	let query = url::form_urlencoded::Serializer::new(String::new())
+		.append_pair("lossless", "true")
+		.append_pair("name", &name)
+		.finish();
+	let (label, _) = draft.rsplit_once("](")?;
+	Some(format!("{label}]({url}&{query})"))
+}
+
 // Shared with height estimation so compact artwork does not leave a gallery-sized gap.
 pub(crate) fn artwork_edge(filename: &str) -> Option<f32> {
 	let (stem, extension) = filename.rsplit_once('.')?;
@@ -641,9 +757,9 @@ pub(crate) fn artwork_edge(filename: &str) -> Option<f32> {
 		return None;
 	}
 	let (id, edge) = if let Some(id) = stem.strip_prefix("emoji-") {
-		(id, 48.0_f32)
+		(id, EMOJI_DISPLAY_EDGE)
 	} else {
-		(stem.strip_prefix("sticker-")?, 160.0_f32)
+		(stem.strip_prefix("sticker-")?, STICKER_DISPLAY_EDGE)
 	};
 	(!id.is_empty()
 		&& id.bytes().all(|b| b.is_ascii_digit())
@@ -760,12 +876,17 @@ fn media_menu(
 	demo: bool,
 ) -> Option<bool> {
 	if !video && response.has_focus() {
-		response.ctx.layer_painter(response.layer_id).rect_stroke(
-			response.rect,
-			5,
-			Stroke::new(2.0, design::palette_for(&response.ctx).accent),
-			StrokeKind::Inside,
-		);
+		// A layer painter clips to the whole window, so keep the ring to the visible part.
+		response
+			.ctx
+			.layer_painter(response.layer_id)
+			.with_clip_rect(response.interact_rect)
+			.rect_stroke(
+				response.rect,
+				5,
+				Stroke::new(2.0, design::palette_for(&response.ctx).accent),
+				StrokeKind::Inside,
+			);
 	}
 	let mut popup = crate::user_menu::popup(response, response.id.with("media-menu"));
 	// Drag-only video sliders do not set secondary_clicked, but still belong to the media.
@@ -941,7 +1062,7 @@ fn download_button(
 			)),
 		)
 		.on_hover_text(crate::i18n::translate(
-			"attachments-download-button-choose-where-to-save-this-file-up-to-100-mib",
+			"attachments-download-button-choose-where-to-save-this-file-up-to-1-gib",
 		))
 		.on_disabled_hover_text(crate::i18n::translate_if_key(if demo {
 			"attachments-download-button-downloads-are-disabled-for-synthetic-attachments"

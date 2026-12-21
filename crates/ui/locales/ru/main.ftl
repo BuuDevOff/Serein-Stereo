@@ -114,6 +114,7 @@ channel-pill-forum = Форум
 channel-pill-post = Публикация
 channel-pill-message = сообщение
 reload-history = Обновить историю
+jump-to-first-message = Перейти к первому сообщению
 in-a-call = В звонке
 members-description = Все, у кого есть доступ к этому разговору.
 choose-conversation-people = Выберите разговор, чтобы увидеть его участников.
@@ -197,6 +198,8 @@ account-badge-bot-description = Бот-аккаунт
 account-badge-webhook = ВЕБХУК
 # Context: name
 account-badge-webhook-description = Автор вебхука
+owner-badge-server = Владелец сервера
+owner-badge-group-dm = Владелец группового чата
 
 account-badge-verified-bot-description = Проверенный бот-аккаунт
 
@@ -253,10 +256,30 @@ account-menu-label-4-hours = 4 часа
 account-menu-label-don-t-clear = Не очищать
 # Context: label
 account-menu-label-today = Сегодня
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Режим «Не беспокоить» закончился
+# Context: presence_menu
+account-menu-presence-duration-1-hour = На 1 час
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = На 15 минут
+# Context: presence_menu
+account-menu-presence-duration-24-hours = На 24 часа
+# Context: presence_menu
+account-menu-presence-duration-3-days = На 3 дня
+# Context: presence_menu
+account-menu-presence-duration-8-hours = На 8 часов
+# Context: presence_menu
+account-menu-presence-duration-forever = Навсегда
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Вы будете отображаться не в сети
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Вы не будете получать уведомления на рабочем столе
+# Context: presence_menu
+account-menu-presence-until = До { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = До { $time } завтра
+# Context: presence_menu
+account-menu-presence-until-date = До { $date }, { $time }
 # Context: account_status_row
 account-menu-status-invisible = Невидимка
 
@@ -301,7 +324,7 @@ archives-thread-card-started-by = Автор:
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Скачивание уже идёт
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Выберите, где сохранить этот файл · до 100 МБ
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Выберите, где сохранить этот файл · до 1 ГБ
 # Context: download_button
 attachments-download-button-download = Скачать
 # Context: download_button
@@ -328,6 +351,7 @@ attachments-open-original-open-original = Открыть оригинал…
 attachments-mark-spoiler = Пометить вложение как спойлер
 attachments-remove-spoiler = Снять пометку спойлера
 attachments-spoiler-label = Спойлер
+attachments-reveal-spoiler-hint = Нажмите, чтобы показать спойлер
 attachments-pending-card-remove-attachment = Удалить вложение
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Полноразмерный просмотр недоступен
@@ -404,7 +428,7 @@ categories-paint-shelf-rule-media-loaded-posts = Медиа · загружен�
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Голосовой канал сервера
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Канал трибуны · не реализовано
+categories-paint-shelf-rule-stage-channel = Канал трибуны
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Текстовый канал
 # Context: paint_shelf_rule
@@ -940,6 +964,8 @@ emoji-picker-show-insert-an-emoji = Вставить эмодзи
 emoji-picker-show-reaction-add-reaction = Добавить реакцию
 # Context: show
 emoji-picker-show-send-a-gif = Отправить GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Отправить стикер
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Выбрать эмодзи
 # Context: unicode_button_with
@@ -1164,7 +1190,7 @@ forum-archive-footer-older-archived-posts = Старые архивные пуб
 # Context: archive_footer
 forum-archive-footer-retry = Повторить
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Добавьте изображения или файлы. До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Добавьте изображения или файлы. До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже.
 # Context: composer
 forum-composer-add-images-to-this-post = Добавить изображения в эту публикацию
 # Context: composer
@@ -1694,7 +1720,7 @@ lib-ime-updates-text-cancel-edit = Отменить редактирование
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Отменить ответ
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 500 МБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Выберите, перетащите или вставьте файлы (Ctrl/Cmd/Option+V). До 10 файлов общим объёмом 1 ГБ; лимиты аккаунта могут быть ниже. Загрузка начнётся при отправке.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Очистить этот черновик
 # Context: ime_updates_text
@@ -1728,7 +1754,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Исходное сообщение было удалено
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = До 10 файлов · Не более 500 МБ · Действуют лимиты аккаунта
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = До 10 файлов · Не более 1 ГБ · Действуют лимиты аккаунта
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Открыть оригинал
 # Context: ime_updates_text
@@ -1788,6 +1814,39 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = Вр�
 main-ui-loading-discord-com = Загрузка discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Вход в Discord
+
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Воскресенье
+        [1] Понедельник
+        [2] Вторник
+        [3] Среда
+        [4] Четверг
+        [5] Пятница
+       *[6] Суббота
+    }
+date-month-long =
+    { $count ->
+        [1] января
+        [2] февраля
+        [3] марта
+        [4] апреля
+        [5] мая
+        [6] июня
+        [7] июля
+        [8] августа
+        [9] сентября
+        [10] октября
+        [11] ноября
+       *[12] декабря
+    }
+date-full-month-first = { $weekday }, { $day } { $month } { $year } года в { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } года в { $time }
+date-full-year-first = { $weekday }, { $day } { $month } { $year } года в { $time }
 
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
@@ -2037,6 +2096,8 @@ post-menu-context-delete-post = Удалить публикацию
 post-menu-context-delete-thread = Удалить ветку
 # Context: context
 post-menu-context-edit-post = Изменить публикацию
+# Context: context
+post-menu-context-edit-tags = Изменить теги
 # Context: context
 post-menu-context-edit-thread = Изменить ветку
 # Context: context
@@ -2342,6 +2403,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Подтвержд�
 reading-chat-reading-settings-hide-image-and-gif-links = Скрывать ссылки на изображения и GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Скрывать отдельные ссылки, когда показано превью их изображения или GIF.
+reading-chat-reading-settings-blur-spoiler-media = Размывать медиа со спойлером
+reading-chat-reading-settings-blur-spoiler-media-description = Показывать изображения и видео со спойлером как размытый предпросмотр вместо кнопки показа.
 reading-chat-reading-settings-hide-blocked-messages = Скрывать сообщения заблокированных пользователей
 reading-chat-reading-settings-hide-blocked-messages-description = По умолчанию сообщения заблокированных пользователей свёрнуты в строку «Заблокированные сообщения». Включите, чтобы полностью убрать эти строки на этом устройстве. Сообщения остаются в Discord, статус прочтения не меняется.
 reading-chat-reading-settings-hide-ignored-messages = Скрывать также сообщения игнорируемых пользователей
@@ -2364,11 +2427,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Выключ�
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Плавная прокрутка
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Прокрутка средней кнопкой
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Нажмите колёсико мыши и ведите указатель, чтобы прокручивать. Если выключено, в Linux средняя кнопка вставляет выделенный текст, если на неё не назначено сочетание.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Компактные сообщения
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически. Если выключено, GIF воспроизводится при наведении курсора или при открытии.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Ширина списка каналов и разговоров в широких окнах.
 # Context: layout_settings
@@ -2379,6 +2446,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Держ�
 reading-layout-settings-layout = Макет
 # Context: layout_settings
 reading-layout-settings-reset-layout = Сбросить макет
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Столбец значков серверов слева от списка каналов. Сочетание клавиш «Показать/скрыть список серверов» тоже переключает его.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Показывать список серверов
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Показывать участников на серверах
 # Context: layout_settings
@@ -2429,8 +2500,12 @@ screen-show-cancel = Отмена
 screen-show-choose-what-people-in-this-call-can-see = Выберите, что увидят участники этого звонка.
 # Context: show
 screen-show-share-screen = Поделиться экраном
+screen-live-stream-settings = Настройки трансляции
+screen-live-apply = Применить
 # Context: show
 screen-show-share-your-screen = Показать свой экран
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Предыдущая демонстрация экрана всё ещё завершается.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Экранов и окон пока нет.
 
@@ -3754,6 +3829,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Аргументы вложения пока не поддерживаются.
+slash-commands-argument-choose-files = Выбрать файлы
+slash-commands-argument-file-optional = Необязательно
+slash-commands-argument-remove-file = Удалить файл
+timeline-message-actions-apps = Приложения
+user-menu-contents-apps = Приложения
+slash-commands-argument-choose-file = Выберите файл для вложения.
 # Context: argument
 slash-commands-argument-choose = Выбрать…
 # Context: argument
@@ -4043,6 +4124,16 @@ timeline-message-actions-create-thread = Создать ветку…
 # Context: message_actions
 timeline-message-actions-delete-message = Удалить сообщение…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Удалить все встраивания
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Вы уверены?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Все встраивания в этом сообщении будут удалены для всех.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Удерживайте Shift при удалении встраиваний, чтобы пропустить это подтверждение.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Удаление встраиваний недоступно.
+# Context: message_actions
 timeline-message-actions-edit-message = Изменить сообщение
 # Context: message_actions
 timeline-message-actions-extensions = Расширения
@@ -4213,7 +4304,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Не удалос�
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Тайминги, этапы и сбои в одном локальном файле журнала. Данные аккаунта, каналов, сообщений и учётные данные не записываются, и ничего не отправляется.
 # Context: update_log
-updates-update-log = Журнал обновлений
+updates-update-log-in-this-update = В этом обновлении
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Проверки обновлений отключены в отладочных сборках.
 
@@ -4226,6 +4317,7 @@ user-menu-contents-add-note = Добавить заметку
 user-menu-contents-block = Заблокировать
 # Context: contents
 user-menu-contents-close-dm = Закрыть ЛС
+user-menu-contents-remove-from-group = Удалить из группы
 # Context: contents
 user-menu-contents-edit-friend-nickname = Изменить никнейм друга
 # Context: contents
@@ -4881,6 +4973,39 @@ member-in-voice = В голосовом чате
 settings-chat-box = Поле ввода
 settings-convert-emoticons = Автоматически превращать смайлики в сообщениях в эмодзи
 settings-convert-emoticons-description = Отдельно стоящие смайлики вроде :) превращаются в 🙂 при отправке или редактировании сообщений. Код и ссылки не меняются.
+settings-send-timestamps = Превращать время в метки при отправке
+settings-send-timestamps-description = Отдельное время, например 14:30 или 2:30pm, становится меткой Discord для его следующего наступления по вашему местному времени. Время в коде, ссылках и существующих метках не меняется.
+composer-replacements-too-large = Замены сделали бы это сообщение слишком большим и не были применены.
+composer-rewrite-too-long = Переписанный текст превышает ограничение в { $limit } символов, поэтому исходный текст остался без изменений.
+composer-replacements-removed-all-text = Ваши замены удалили весь текст сообщения, поэтому исходный текст остался без изменений.
+settings-text-replace-budget = Замены ограничены 2048 байтами в сумме; последнее изменение не сохранено.
+settings-text-replace-control-chars = Правила не могут содержать управляющие символы, например табуляцию; последнее изменение не сохранено.
+settings-unindent-code-blocks = Убирать общий отступ из блоков кода при отправке
+settings-unindent-code-blocks-description = Ограниченные блоки кода теряют отступ, общий для всех непустых строк, чтобы вставленный код начинался у левого края. Относительный отступ внутри блока сохраняется.
+settings-text-replace = Замены текста
+settings-text-replace-description = Правила выполняются по порядку в исходящих сообщениях вне кода. Совпадение — буквальный текст, никогда не шаблон. Не более 32 правил.
+settings-text-replace-on-edits = Применять замены при редактировании
+settings-text-replace-on-edits-description = Также выполнять эти правила для редактируемых сообщений, а не только для новых.
+settings-text-replace-empty = Замен пока нет. Добавьте одну, чтобы переписывать исходящий текст при отправке.
+settings-text-replace-find = Найти
+settings-text-replace-with = Заменить
+settings-text-replace-whole-word = Целое слово
+settings-text-replace-move-up = Правило выше
+settings-text-replace-move-down = Правило ниже
+settings-text-replace-delete = Удалить правило
+settings-text-replace-add = Добавить замену
+settings-message-authors = Авторы сообщений
+settings-username-display = Имя пользователя в заголовках
+settings-username-display-description = Показывать имя пользователя учётки рядом с отображаемым именем или вместо него в заголовках сообщений.
+settings-username-off = Выкл.
+settings-username-beside = Рядом с именем
+settings-username-replace = Вместо имени
+settings-show-device-indicator = Показывать значки устройств
+settings-show-device-indicator-description = Показывать значки компьютера, телефона, веба или VR рядом с именами в списках участников, личных сообщениях и заголовках по уже полученной активности.
+platform-desktop = Компьютер
+platform-mobile = Телефон
+platform-web = Веб
+platform-vr = VR-шлем
 settings-preload-on-hover = Предзагрузка при наведении
 settings-preload-on-hover-description = Загружать разговор, профиль или выбор GIF, пока на них задерживается указатель, чтобы они открывались мгновенно. Используются те же запросы, что и при открытии, — не больше 12 в минуту для каждого вида.
 settings-auto-idle = Становиться неактивным при отсутствии
@@ -5446,3 +5571,84 @@ timeline-folded-messages-hide =
 
 voice-server-deafen = Отключить звук на сервере
 voice-server-undeafen = Включить звук на сервере
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = В ЭФИРЕ
+# Context: stage
+stage-no-active-instance = Нет активной темы трибуны
+# Context: stage
+stage-topic-placeholder = О чём эта трибуна?
+# Context: stage
+stage-start = Открыть трибуну
+# Context: stage
+stage-edit-topic = Изменить тему
+# Context: stage
+stage-save-topic = Сохранить
+# Context: stage
+stage-end = Закрыть трибуну
+# Context: stage
+stage-confirm-end = Подтвердить закрытие
+# Context: stage
+stage-cancel = Отмена
+# Context: stage
+stage-join = Присоединиться к трибуне
+# Context: stage
+stage-join-hint = Войдите, чтобы слушать. Поднимите руку, чтобы попросить слово.
+# Context: stage
+stage-speakers-count = Выступающие · { $count }
+# Context: stage
+stage-requests-count = Запросы на выступление · { $count }
+# Context: stage
+stage-audience-count = Зрители · { $count }
+# Context: stage
+stage-no-speakers = Выступающих пока нет
+# Context: stage
+stage-no-audience = Слушателей пока нет
+# Context: stage
+stage-raise-hand = Поднять руку
+# Context: stage
+stage-lower-hand = Опустить руку
+# Context: stage
+stage-speak-on-stage = Выступить на трибуне
+# Context: stage
+stage-move-to-audience = Переместить в зрители
+# Context: stage
+stage-invite-to-speak = Пригласить выступить
+# Context: stage
+stage-dismiss-request = Отклонить
+# Context: stage
+stage-leave-quietly = Тихо выйти
+# Context: stage
+stage-requested-badge = Рука поднята
+# Context: stage
+stage-view-channel = Открыть канал трибуны
+# Context: stage
+stage-invited-badge = Приглашён выступить
+# Context: stage
+stage-accept-invite = Принять и выступить
+# Context: stage
+stage-decline-invite = Отклонить
+# Context: stage
+stage-audience-more = Ещё { $count }
+
+guild-tag-loading = Загрузка информации о сервере…
+guild-tag-open-server = Открыть сервер
+guild-tag-retry = Повторить
+guild-tag-online = { $count } в сети
+member-total-count =
+    { $count ->
+        [one] { $count } участник
+        [few] { $count } участника
+        [many] { $count } участников
+       *[other] { $count } участника
+    }
+guild-tag-members = Участников: { $count }
+guild-tag-close = Закрыть информацию о сервере
+guild-tag-click-hint = Нажмите, чтобы посмотреть информацию о сервере
+guild-tag-error-unavailable = Информация о сервере недоступна для этого тега.
+guild-tag-error-disconnected = Информация о сервере недоступна без подключения.
+guild-tag-error-invalid = Ответ с информацией о сервере некорректен или слишком велик.
+guild-tag-error-capacity = Запрос или ответ с информацией о сервере превысили безопасный лимит.
+guild-tag-error-forbidden = Доступ запрещён.
+guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
+guild-tag-error-network = Ошибка подключения.
