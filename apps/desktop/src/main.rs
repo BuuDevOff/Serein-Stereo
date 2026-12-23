@@ -6506,6 +6506,9 @@ impl Desktop {
 			return;
 		}
 		if let Some(window_blur) = &mut self.window_blur {
+			if window_blur.clear_surface() {
+				ctx.request_repaint();
+			}
 			#[cfg(target_os = "linux")]
 			{
 				let shape = custom_alpha.then(|| {
