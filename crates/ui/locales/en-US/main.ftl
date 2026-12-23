@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Post
 channel-pill-message = message
 reload-history = Reload history
+jump-to-first-message = Jump to first message
 in-a-call = In a call
 members-description = Everyone with access to this conversation.
 choose-conversation-people = Choose a conversation to see its people.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Verified bot account
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook author
+owner-badge-server = Server Owner
+owner-badge-group-dm = Group DM Owner
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -252,10 +255,30 @@ account-menu-label-4-hours = 4 hours
 account-menu-label-don-t-clear = Don't clear
 # Context: label
 account-menu-label-today = Today
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Do Not Disturb ended
+# Context: presence_menu
+account-menu-presence-duration-1-hour = For 1 Hour
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = For 15 Minutes
+# Context: presence_menu
+account-menu-presence-duration-24-hours = For 24 Hours
+# Context: presence_menu
+account-menu-presence-duration-3-days = For 3 Days
+# Context: presence_menu
+account-menu-presence-duration-8-hours = For 8 Hours
+# Context: presence_menu
+account-menu-presence-duration-forever = Forever
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = You will appear offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = You will not receive desktop notifications
+# Context: presence_menu
+account-menu-presence-until = Until { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Until tomorrow at { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Until { $date } at { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 
@@ -300,7 +323,7 @@ archives-thread-card-started-by = Started by
 # Context: download_button
 attachments-download-button-a-download-is-already-active = A download is already active
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Choose where to save this file · up to 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Choose where to save this file · up to 1 GiB
 # Context: download_button
 attachments-download-button-download = Download
 # Context: download_button
@@ -327,6 +350,7 @@ attachments-open-original-open-original = Open original…
 attachments-mark-spoiler = Mark attachment as spoiler
 attachments-remove-spoiler = Remove attachment spoiler
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Click to reveal spoiler
 attachments-pending-card-remove-attachment = Remove attachment
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Full-size preview unavailable
@@ -410,7 +434,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · loaded posts
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Server voice channel
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Stage channel · not implemented
+categories-paint-shelf-rule-stage-channel = Stage channel
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Text channel
 # Context: paint_shelf_rule
@@ -950,6 +974,8 @@ emoji-picker-show-insert-an-emoji = Insert an emoji
 emoji-picker-show-reaction-add-reaction = Add reaction
 # Context: show
 emoji-picker-show-send-a-gif = Send a GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Send a sticker
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Choose emoji
 # Context: unicode_button_with
@@ -1188,7 +1214,7 @@ forum-archive-footer-older-archived-posts = Older archived posts
 # Context: archive_footer
 forum-archive-footer-retry = Retry
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Add images or files. Up to 10 files and 500 MB total; account limits may be lower.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Add images or files. Up to 10 files and 1 GB total; account limits may be lower.
 # Context: composer
 forum-composer-add-images-to-this-post = Add images to this post
 # Context: composer
@@ -1718,7 +1744,7 @@ lib-ime-updates-text-cancel-edit = Cancel edit
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Cancel reply
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Choose, drop, or paste files (Ctrl/Cmd/Option+V). Up to 10 files and 500 MB total; account limits may be lower. Send starts the upload.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Choose, drop, or paste files (Ctrl/Cmd/Option+V). Up to 10 files and 1 GB total; account limits may be lower. Send starts the upload.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Clear this draft
 # Context: ime_updates_text
@@ -1752,7 +1778,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = The original message was deleted
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Up to 10 files · 500 MB max · Account limit applies
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Up to 10 files · 1 GB max · Account limit applies
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = View original
 # Context: ime_updates_text
@@ -1812,6 +1838,39 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = Tempo
 main-ui-loading-discord-com = Loading discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Sign in to Discord
+
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Sunday
+        [1] Monday
+        [2] Tuesday
+        [3] Wednesday
+        [4] Thursday
+        [5] Friday
+       *[6] Saturday
+    }
+date-month-long =
+    { $count ->
+        [1] January
+        [2] February
+        [3] March
+        [4] April
+        [5] May
+        [6] June
+        [7] July
+        [8] August
+        [9] September
+        [10] October
+        [11] November
+       *[12] December
+    }
+date-full-month-first = { $weekday }, { $month } { $day }, { $year } at { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } at { $time }
+date-full-year-first = { $weekday }, { $year } { $month } { $day } at { $time }
 
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
@@ -2063,6 +2122,8 @@ post-menu-context-delete-post = Delete Post
 post-menu-context-delete-thread = Delete Thread
 # Context: context
 post-menu-context-edit-post = Edit Post
+# Context: context
+post-menu-context-edit-tags = Edit Tags
 # Context: context
 post-menu-context-edit-thread = Edit Thread
 # Context: context
@@ -2369,6 +2430,8 @@ reading-chat-reading-settings-hide-image-and-gif-links = Hide image and GIF link
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Hide standalone links when their image or GIF preview is shown.
 # Context: chat_reading_settings
+reading-chat-reading-settings-blur-spoiler-media = Blur spoiler media
+reading-chat-reading-settings-blur-spoiler-media-description = Show spoilered images and videos as blurred previews instead of a reveal button.
 reading-chat-reading-settings-hide-blocked-messages = Hide blocked users' messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-blocked-messages-description = Blocked users' messages fold into a "Blocked Messages" row by default. Turn this on to remove those rows entirely on this device. Messages stay on Discord, and unread/read state does not change.
@@ -2397,11 +2460,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Off because A
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Smooth scrolling
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Middle-click scrolling
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Press the mouse wheel, then move the pointer to scroll. When off, middle-click pastes selected text on Linux, unless a shortcut uses the middle button.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Compact messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages without avatars, with tighter message and divider spacing.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Visible chat GIFs play automatically.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Visible chat GIFs play automatically. When off, a GIF plays while you hover over it or open it.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Channel and conversation list width in wide windows.
 # Context: layout_settings
@@ -2412,6 +2479,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Keep the 
 reading-layout-settings-layout = Layout
 # Context: layout_settings
 reading-layout-settings-reset-layout = Reset layout
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = The column of server icons left of the channel list. The Toggle Server List shortcut also switches it.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Show server list
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Show People in servers
 # Context: layout_settings
@@ -2462,8 +2533,12 @@ screen-show-cancel = Cancel
 screen-show-choose-what-people-in-this-call-can-see = Choose what people in this call can see.
 # Context: show
 screen-show-share-screen = Share Screen
+screen-live-stream-settings = Stream Settings
+screen-live-apply = Apply
 # Context: show
 screen-show-share-your-screen = Share your screen
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Previous screen share is still closing.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = No screens or windows are available yet.
 
@@ -3785,6 +3860,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Attachment arguments are not supported yet.
+slash-commands-argument-choose-files = Choose files
+slash-commands-argument-file-optional = Optional
+slash-commands-argument-remove-file = Remove file
+timeline-message-actions-apps = Apps
+user-menu-contents-apps = Apps
+slash-commands-argument-choose-file = Choose a file to attach.
 # Context: argument
 slash-commands-argument-choose = Choose…
 # Context: argument
@@ -4074,6 +4155,16 @@ timeline-message-actions-create-thread = Create Thread…
 # Context: message_actions
 timeline-message-actions-delete-message = Delete message…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Remove all embeds
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Are you sure?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = This will remove all embeds on this message for everyone.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Hold Shift when clearing embeds to skip this confirmation.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Removing embeds is unavailable.
+# Context: message_actions
 timeline-message-actions-edit-message = Edit message
 # Context: message_actions
 timeline-message-actions-extensions = Extensions
@@ -4242,7 +4333,7 @@ updates-update-settings-the-log-folder-could-not-be-written = The log folder cou
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Timings, stages and failures in one local log file. Account, channel, message and credential data are never written, and nothing is uploaded.
 # Context: update_log
-updates-update-log = Update log
+updates-update-log-in-this-update = In this update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
 
@@ -4255,6 +4346,7 @@ user-menu-contents-add-note = Add Note
 user-menu-contents-block = Block
 # Context: contents
 user-menu-contents-close-dm = Close DM
+user-menu-contents-remove-from-group = Remove From Group
 # Context: contents
 user-menu-contents-edit-friend-nickname = Edit Friend Nickname
 # Context: contents
@@ -4919,6 +5011,39 @@ member-in-voice = In voice
 settings-chat-box = Chat Box
 settings-convert-emoticons = Automatically convert emoticons in your messages to emoji
 settings-convert-emoticons-description = Convert standalone emoticons such as :) to 🙂 when sending or editing messages. Code and links stay unchanged.
+settings-send-timestamps = Turn times into timestamps when sending
+settings-send-timestamps-description = A bare time such as 14:30 or 2:30pm becomes a Discord timestamp for its next occurrence in your local time. Times inside code, links and existing timestamp references stay as written.
+composer-replacements-too-large = Replacements would make this message too large, so they were not applied.
+composer-rewrite-too-long = The rewritten text exceeds the { $limit } character limit, so the original text was kept unchanged.
+composer-replacements-removed-all-text = Your replacements removed all message text, so the original text was kept unchanged.
+settings-text-replace-budget = Replacements are limited to 2048 bytes in total; the last change was not kept.
+settings-text-replace-control-chars = Rules cannot contain control characters such as Tab; the last change was not kept.
+settings-unindent-code-blocks = Remove common indentation from code blocks when sending
+settings-unindent-code-blocks-description = Fenced code blocks lose the indentation that every non-empty line shares, so pasted code starts flush left. Relative indentation inside the block is kept.
+settings-text-replace = Text replacements
+settings-text-replace-description = Rules run in order on outgoing messages, outside code. Matching is literal text, never a pattern. At most 32 rules.
+settings-text-replace-on-edits = Apply replacements when editing
+settings-text-replace-on-edits-description = Also run these rules on messages you edit, not only new ones.
+settings-text-replace-empty = No replacements yet. Add one to rewrite outgoing text as you send it.
+settings-text-replace-find = Find
+settings-text-replace-with = Replace
+settings-text-replace-whole-word = Whole word
+settings-text-replace-move-up = Move rule up
+settings-text-replace-move-down = Move rule down
+settings-text-replace-delete = Delete rule
+settings-text-replace-add = Add replacement
+settings-message-authors = Message authors
+settings-username-display = Username in author rows
+settings-username-display-description = Show the account username beside the display name, or in its place, in message headers.
+settings-username-off = Off
+settings-username-beside = Beside name
+settings-username-replace = Instead of name
+settings-show-device-indicator = Show device icons
+settings-show-device-indicator-description = Show desktop, mobile, web or VR icons next to names in member lists, direct messages and message headers, from presence the client already received.
+platform-desktop = Desktop
+platform-mobile = Mobile
+platform-web = Web
+platform-vr = VR headset
 settings-preload-on-hover = Preload on hover
 settings-preload-on-hover-description = Load a conversation, a profile or the GIF picker while the pointer rests on it, so it opens instantly. Uses the same requests as opening it, at most 12 per minute for each kind.
 settings-auto-idle = Go idle when away
@@ -5477,3 +5602,82 @@ timeline-folded-messages-hide =
 
 voice-server-deafen = Server deafen
 voice-server-undeafen = Server undeafen
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = LIVE
+# Context: stage
+stage-no-active-instance = No active Stage topic
+# Context: stage
+stage-topic-placeholder = What is this Stage about?
+# Context: stage
+stage-start = Start Stage
+# Context: stage
+stage-edit-topic = Edit topic
+# Context: stage
+stage-save-topic = Save
+# Context: stage
+stage-end = End Stage
+# Context: stage
+stage-confirm-end = Confirm end
+# Context: stage
+stage-cancel = Cancel
+# Context: stage
+stage-join = Join Stage
+# Context: stage
+stage-join-hint = Join Stage to listen. Raise your hand to request to speak.
+# Context: stage
+stage-speakers-count = Speakers · { $count }
+# Context: stage
+stage-requests-count = Requests to speak · { $count }
+# Context: stage
+stage-audience-count = Audience · { $count }
+# Context: stage
+stage-no-speakers = No speakers on stage yet
+# Context: stage
+stage-no-audience = No listeners in the audience yet
+# Context: stage
+stage-raise-hand = Raise hand
+# Context: stage
+stage-lower-hand = Lower hand
+# Context: stage
+stage-speak-on-stage = Speak on Stage
+# Context: stage
+stage-move-to-audience = Move to audience
+# Context: stage
+stage-invite-to-speak = Invite to speak
+# Context: stage
+stage-dismiss-request = Dismiss
+# Context: stage
+stage-leave-quietly = Leave quietly
+# Context: stage
+stage-requested-badge = Hand raised
+# Context: stage
+stage-view-channel = View Stage channel
+# Context: stage
+stage-invited-badge = Invited to speak
+# Context: stage
+stage-accept-invite = Accept & Speak
+# Context: stage
+stage-decline-invite = Decline
+# Context: stage
+stage-audience-more = +{ $count } more
+
+guild-tag-loading = Loading server info…
+guild-tag-open-server = Open server
+guild-tag-retry = Retry
+guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } member
+       *[other] { $count } members
+    }
+guild-tag-members = Members: { $count }
+guild-tag-close = Close server info
+guild-tag-click-hint = Click to view server info
+guild-tag-error-unavailable = Server info is unavailable for this tag.
+guild-tag-error-disconnected = Server info is unavailable while disconnected.
+guild-tag-error-invalid = Server info response was invalid or too large.
+guild-tag-error-capacity = Server info request or response exceeded safe capacity.
+guild-tag-error-forbidden = Permission denied.
+guild-tag-error-rate-limited = Rate limited. Wait a moment and try again.
+guild-tag-error-network = Connection failed.

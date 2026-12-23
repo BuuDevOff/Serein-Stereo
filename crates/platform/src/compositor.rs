@@ -4,10 +4,18 @@
 //! backend cannot unmap a surface. Its IPC socket can still park this process's windows on a
 //! named special workspace, which is the established Hyprland way to hide a window to the tray.
 //! KWin minimizes, but keeps the taskbar entry; its scripting interface can skip the taskbar.
+//! niri has neither minimize nor hidden workspaces; its IPC parks windows on the bottom workspace.
+//! Umbriel minimizes only floating windows; its IPC floats a tiled window by id, then minimizes it.
 
 #[cfg(target_os = "linux")]
 #[path = "compositor/kwin.rs"]
 mod kwin;
+#[cfg(target_os = "linux")]
+#[path = "compositor/niri.rs"]
+mod niri;
+#[cfg(target_os = "linux")]
+#[path = "compositor/umbriel.rs"]
+mod umbriel;
 
 /// Commands the running compositor to hide or restore this process's windows.
 #[derive(Clone, Debug)]
@@ -21,6 +29,8 @@ pub struct Hider {
 enum Backend {
 	Hyprland(std::path::PathBuf),
 	KWin(kwin::KWin),
+	Niri(niri::Niri),
+	Umbriel(umbriel::Umbriel),
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -35,6 +45,9 @@ impl Hider {
 	pub fn hide(&self) {}
 	pub fn show(&self) {}
 	pub fn minimize(&self) -> bool {
+		false
+	}
+	pub fn parks_in_reach(&self) -> bool {
 		false
 	}
 }
@@ -52,14 +65,22 @@ impl Hider {
 		std::env::var_os("WAYLAND_DISPLAY")?;
 		let backend = hyprland_socket()
 			.map(Backend::Hyprland)
-			.or_else(|| kwin::KWin::detect().map(Backend::KWin))?;
+			.or_else(|| niri::Niri::detect().map(Backend::Niri))
+			.or_else(|| kwin::KWin::detect().map(Backend::KWin))
+			.or_else(|| umbriel::Umbriel::detect().map(Backend::Umbriel))?;
 		Some(Self { backend })
+	}
+
+	/// A parked window stays on an ordinary workspace the user can switch to (niri), or
+	/// minimized by Umbriel, so it may be on screen again without [`Hider::show`].
+	pub fn parks_in_reach(&self) -> bool {
+		matches!(self.backend, Backend::Niri(_) | Backend::Umbriel(_))
 	}
 
 	/// KWin's scripting interface is probed in the background and may be denied (Flatpak).
 	pub fn available(&self) -> bool {
 		match &self.backend {
-			Backend::Hyprland(_) => true,
+			Backend::Hyprland(_) | Backend::Niri(_) | Backend::Umbriel(_) => true,
 			Backend::KWin(kwin) => kwin.available(),
 		}
 	}
@@ -71,6 +92,8 @@ impl Hider {
 				move_window(socket, WORKSPACE, Some(WORKSPACE))
 			}),
 			Backend::KWin(kwin) => kwin.set(kwin::State::Hidden),
+			Backend::Niri(niri) => niri.hide(),
+			Backend::Umbriel(umbriel) => umbriel.hide(),
 		}
 	}
 
@@ -78,7 +101,7 @@ impl Hider {
 	/// minimize, so it parks the window instead.
 	pub fn minimize(&self) -> bool {
 		match &self.backend {
-			Backend::Hyprland(_) => {
+			Backend::Hyprland(_) | Backend::Niri(_) | Backend::Umbriel(_) => {
 				self.hide();
 				true
 			}
@@ -94,6 +117,8 @@ impl Hider {
 		let socket = match &self.backend {
 			Backend::Hyprland(socket) => socket,
 			Backend::KWin(kwin) => return kwin.set(kwin::State::Shown),
+			Backend::Niri(niri) => return niri.show(),
+			Backend::Umbriel(umbriel) => return umbriel.show(),
 		};
 		run(socket, move |socket| {
 			let active = request(socket, "j/activeworkspace")?;
@@ -112,9 +137,10 @@ impl Hider {
 	}
 }
 
-/// The running Wayland compositor has no minimized state, ignores `xdg_toplevel.set_minimized`
-/// and offers no IPC hide that [`Hider`] uses: niri and Sway. Hyprland also lacks minimize, but
-/// [`Hider`] parks windows there instead.
+/// The running Wayland compositor has no minimized state and ignores `xdg_toplevel.set_minimized`:
+/// niri and Sway. Hyprland also lacks minimize. [`Hider`] parks windows on Hyprland, niri and
+/// Umbriel instead (Umbriel minimizes only floating windows, so its backend floats tiled
+/// windows first); Sway offers no IPC hide that it uses.
 #[cfg(target_os = "linux")]
 pub fn ignores_minimize() -> bool {
 	static IGNORES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

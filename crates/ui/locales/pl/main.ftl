@@ -110,6 +110,7 @@ channel-pill-forum = Forum
 channel-pill-post = Post
 channel-pill-message = wiadomość
 reload-history = Załaduj ponownie historię
+jump-to-first-message = Przejdź do pierwszej wiadomości
 in-a-call = W rozmowie
 members-description = Wszyscy, którzy mają dostęp do tej rozmowy.
 choose-conversation-people = Wybierz rozmowę, aby zobaczyć jej uczestników.
@@ -194,6 +195,8 @@ account-badge-verified-bot-description = Zweryfikowane konto bota
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor webhooka
+owner-badge-server = Właściciel serwera
+owner-badge-group-dm = Właściciel czatu grupowego
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -248,10 +251,30 @@ account-menu-label-4-hours = 4 godziny
 account-menu-label-don-t-clear = Nie czyść
 # Context: label
 account-menu-label-today = Dzisiaj
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Tryb Nie przeszkadzać zakończony
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Na 1 godzinę
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Na 15 minut
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Na 24 godziny
+# Context: presence_menu
+account-menu-presence-duration-3-days = Na 3 dni
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Na 8 godzin
+# Context: presence_menu
+account-menu-presence-duration-forever = Na zawsze
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Inni zobaczą Twój status jako „Offline”.
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nie będziesz otrzymywać powiadomień na pulpicie
+# Context: presence_menu
+account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do jutra o { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } o { $time }
 # Context: account_status_row
 account-menu-status-invisible = Niewidzialny
 
@@ -295,7 +318,7 @@ archives-thread-card-started-by = Autor wątku:
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Pobieranie już trwa
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Wybierz miejsce zapisania tego pliku · do 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Wybierz miejsce zapisania tego pliku · do 1 GiB
 # Context: download_button
 attachments-download-button-download = Pobierz
 # Context: download_button
@@ -322,6 +345,7 @@ attachments-open-original-open-original = Otwórz oryginał…
 attachments-mark-spoiler = Oznacz załącznik jako spoiler
 attachments-remove-spoiler = Usuń oznaczenie spoilera
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknij, aby odkryć spoiler
 attachments-pending-card-remove-attachment = Usuń załącznik
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Podgląd w pełnym rozmiarze jest niedostępny
@@ -391,7 +415,7 @@ categories-paint-shelf-rule-media-loaded-posts = Media · wczytane posty
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Kanał głosowy serwera
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Kanał podium · brak obsługi
+categories-paint-shelf-rule-stage-channel = Kanał podium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Kanał tekstowy
 # Context: paint_shelf_rule
@@ -925,6 +949,8 @@ emoji-picker-show-insert-an-emoji = Wstaw emoji
 emoji-picker-show-reaction-add-reaction = Dodaj reakcję
 # Context: show
 emoji-picker-show-send-a-gif = Wyślij GIF-a
+# Context: show
+emoji-picker-show-send-a-sticker = Wyślij naklejkę
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Wybierz emoji
 # Context: unicode_button_with
@@ -1081,7 +1107,7 @@ forum-archive-footer-older-archived-posts = Starsze zarchiwizowane posty
 # Context: archive_footer
 forum-archive-footer-retry = Spróbuj ponownie
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Dodaj obrazy lub pliki. Możesz dodać do 10 plików o łącznym rozmiarze do 500 MB. Limit Twojego konta może być niższy.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Dodaj obrazy lub pliki. Możesz dodać do 10 plików o łącznym rozmiarze do 1 GB. Limit Twojego konta może być niższy.
 # Context: composer
 forum-composer-add-images-to-this-post = Dodaj obrazy do posta
 # Context: composer
@@ -1605,7 +1631,7 @@ lib-ime-updates-text-cancel-edit = Anuluj edycję
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Anuluj odpowiedź
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Wybierz, upuść lub wklej pliki (Ctrl/Cmd/Option+V). Możesz dodać do 10 plików o łącznym rozmiarze do 500 MB. Limit Twojego konta może być niższy. Kliknij „Wyślij”, aby rozpocząć przesyłanie.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Wybierz, upuść lub wklej pliki (Ctrl/Cmd/Option+V). Możesz dodać do 10 plików o łącznym rozmiarze do 1 GB. Limit Twojego konta może być niższy. Kliknij „Wyślij”, aby rozpocząć przesyłanie.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Wyczyść tę wersję roboczą
 # Context: ime_updates_text
@@ -1639,7 +1665,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Oryginalna wiadomość została usunięta
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Do 10 plików · Maksymalnie 500 MB · Obowiązuje limit konta
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Do 10 plików · Maksymalnie 1 GB · Obowiązuje limit konta
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Zobacz oryginał
 # Context: ime_updates_text
@@ -1699,6 +1725,39 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = Tymcz
 main-ui-loading-discord-com = Ładowanie discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Zaloguj się do Discorda
+
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Niedziela
+        [1] Poniedziałek
+        [2] Wtorek
+        [3] Środa
+        [4] Czwartek
+        [5] Piątek
+       *[6] Sobota
+    }
+date-month-long =
+    { $count ->
+        [1] stycznia
+        [2] lutego
+        [3] marca
+        [4] kwietnia
+        [5] maja
+        [6] czerwca
+        [7] lipca
+        [8] sierpnia
+        [9] września
+        [10] października
+        [11] listopada
+       *[12] grudnia
+    }
+date-full-month-first = { $weekday }, { $day } { $month } { $year } o { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } o { $time }
+date-full-year-first = { $weekday }, { $day } { $month } { $year } o { $time }
 
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
@@ -1948,6 +2007,8 @@ post-menu-context-delete-post = Usuń post
 post-menu-context-delete-thread = Usuń wątek
 # Context: context
 post-menu-context-edit-post = Edytuj post
+# Context: context
+post-menu-context-edit-tags = Edytuj tagi
 # Context: context
 post-menu-context-edit-thread = Edytuj wątek
 # Context: context
@@ -2265,11 +2326,15 @@ reading-chat-reading-settings-scrolling-speed = Szybkość przewijania
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Płynne przewijanie
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Przewijanie środkowym przyciskiem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Gdy wyłączone, w Linuksie środkowy przycisk wkleja zaznaczony tekst, chyba że używa go jakiś skrót.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomości
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości bez awatarów i ogranicz odstępy między wiadomościami oraz separatorami.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie. Po wyłączeniu GIF odtwarza się, gdy najedziesz na niego kursorem lub go otworzysz.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Szerokość listy kanałów i rozmów w szerokich oknach.
 # Context: layout_settings
@@ -2280,6 +2345,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Lista cz�
 reading-layout-settings-layout = Układ
 # Context: layout_settings
 reading-layout-settings-reset-layout = Zresetuj układ
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kolumna ikon serwerów po lewej stronie listy kanałów. Skrót Przełącz listę serwerów też ją przełącza.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Pokaż listę serwerów
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Pokaż listę członków na serwerach
 # Context: layout_settings
@@ -2330,8 +2399,12 @@ screen-show-cancel = Anuluj
 screen-show-choose-what-people-in-this-call-can-see = Wybierz, co zobaczą uczestnicy rozmowy.
 # Context: show
 screen-show-share-screen = Udostępnij ekran
+screen-live-stream-settings = Ustawienia transmisji
+screen-live-apply = Zastosuj
 # Context: show
 screen-show-share-your-screen = Udostępnij swój ekran
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Poprzednie udostępnianie ekranu wciąż się zamyka.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Nie ma jeszcze dostępnych ekranów ani okien.
 
@@ -3618,6 +3691,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Załączniki w parametrach komend nie są jeszcze obsługiwane.
+slash-commands-argument-choose-files = Wybierz pliki
+slash-commands-argument-file-optional = Opcjonalne
+slash-commands-argument-remove-file = Usuń plik
+timeline-message-actions-apps = Aplikacje
+user-menu-contents-apps = Aplikacje
+slash-commands-argument-choose-file = Wybierz plik do załączenia.
 # Context: argument
 slash-commands-argument-choose = Wybierz…
 # Context: argument
@@ -3907,6 +3986,16 @@ timeline-message-actions-create-thread = Utwórz wątek…
 # Context: message_actions
 timeline-message-actions-delete-message = Usuń wiadomość…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Usuń wszystkie osadzone treści
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Czy na pewno?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Spowoduje to usunięcie wszystkich osadzonych treści tej wiadomości dla wszystkich.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Przytrzymaj Shift podczas usuwania osadzonych treści, aby pominąć to potwierdzenie.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Usuwanie osadzonych treści jest niedostępne.
+# Context: message_actions
 timeline-message-actions-edit-message = Edytuj wiadomość
 # Context: message_actions
 timeline-message-actions-extensions = Rozszerzenia
@@ -4076,7 +4165,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Nie można zapisa�
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Czasy operacji, etapy i błędy trafiają do jednego lokalnego pliku dziennika. Dziennik nie zawiera danych konta, kanałów, wiadomości ani poświadczeń. Dane dziennika pozostają na urządzeniu.
 # Context: update_log
-updates-update-log = Dziennik aktualizacji
+updates-update-log-in-this-update = W tej aktualizacji
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
 
@@ -4089,6 +4178,7 @@ user-menu-contents-add-note = Dodaj notatkę
 user-menu-contents-block = Zablokuj
 # Context: contents
 user-menu-contents-close-dm = Zamknij rozmowę
+user-menu-contents-remove-from-group = Usuń z grupy
 # Context: contents
 user-menu-contents-edit-friend-nickname = Edytuj pseudonim znajomego
 # Context: contents
@@ -5135,6 +5225,8 @@ invites-show-no-one-in-voice = Obecnie nikt nie jest na kanale głosowym
 invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
+reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia ze spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Pokazuj obrazy i filmy oznaczone jako spoiler jako rozmyte podglądy zamiast przycisku odkrywania.
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
 reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
@@ -5254,6 +5346,39 @@ gif-favorites-sync-unconfirmed = Nie potwierdzono zmiany ulubionych. Odśwież j
 settings-chat-box = Pole wiadomości
 settings-convert-emoticons = Automatycznie zamieniaj emotikony w wiadomościach na emoji
 settings-convert-emoticons-description = Zamieniaj samodzielne emotikony, np. :) na 🙂, podczas wysyłania lub edytowania wiadomości. Kod i linki pozostają bez zmian.
+settings-send-timestamps = Zamieniaj godziny na znaczniki czasu przy wysyłaniu
+settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
+composer-replacements-too-large = Zamiany sprawiłyby, że wiadomość byłaby za duża, więc ich nie zastosowano.
+composer-rewrite-too-long = Przepisany tekst przekracza limit { $limit } znaków, więc oryginalny tekst pozostał bez zmian.
+composer-replacements-removed-all-text = Zamiany usunęły cały tekst wiadomości, więc oryginalny tekst pozostał bez zmian.
+settings-text-replace-budget = Zamiany są ograniczone do 2048 bajtów łącznie; ostatnia zmiana nie została zachowana.
+settings-text-replace-control-chars = Reguły nie mogą zawierać znaków kontrolnych, takich jak tabulator; ostatnia zmiana nie została zachowana.
+settings-unindent-code-blocks = Usuwaj wspólne wcięcie z bloków kodu przy wysyłaniu
+settings-unindent-code-blocks-description = Bloki kodu ograniczone znakami tracą wcięcie wspólne dla wszystkich niepustych wierszy, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcie wewnątrz bloku zostaje zachowane.
+settings-text-replace = Zamiany tekstu
+settings-text-replace-description = Reguły działają po kolei na wychodzących wiadomościach, poza kodem. Dopasowanie jest dosłownym tekstem, nigdy wzorcem. Maksymalnie 32 reguły.
+settings-text-replace-on-edits = Stosuj zamiany podczas edycji
+settings-text-replace-on-edits-description = Uruchamiaj także te reguły na edytowanych wiadomościach, nie tylko nowych.
+settings-text-replace-empty = Nie dodano jeszcze zamian. Dodaj jedną, aby przepisywać wysyłany tekst.
+settings-text-replace-find = Znajdź
+settings-text-replace-with = Zamień
+settings-text-replace-whole-word = Całe słowo
+settings-text-replace-move-up = Przenieś regułę w górę
+settings-text-replace-move-down = Przenieś regułę w dół
+settings-text-replace-delete = Usuń regułę
+settings-text-replace-add = Dodaj zamianę
+settings-message-authors = Autorzy wiadomości
+settings-username-display = Nazwa użytkownika w nagłówkach
+settings-username-display-description = Pokazuj nazwę użytkownika konta obok nazwy wyświetlanej lub zamiast niej w nagłówkach wiadomości.
+settings-username-off = Wyłączone
+settings-username-beside = Obok nazwy
+settings-username-replace = Zamiast nazwy
+settings-show-device-indicator = Pokaż ikony urządzeń
+settings-show-device-indicator-description = Pokazuj ikony pulpitu, telefonu, sieci lub VR obok nazw na listach członków, w wiadomościach bezpośrednich i nagłówkach, na podstawie już odebranej obecności.
+platform-desktop = Komputer
+platform-mobile = Telefon
+platform-web = Sieć
+platform-vr = Gogle VR
 settings-preload-on-hover = Wczytuj po najechaniu
 settings-preload-on-hover-description = Wczytuj rozmowę, profil lub panel GIF-ów po najechaniu kursorem, aby otworzyć je bez czekania. Wstępne wczytywanie korzysta z tych samych żądań co otwieranie, najwyżej 12 na minutę dla każdego typu.
 settings-auto-idle = Automatyczne „Zaraz wracam”
@@ -5425,3 +5550,84 @@ timeline-folded-messages-hide =
 
 voice-server-deafen = Wygłusz na serwerze
 voice-server-undeafen = Cofnij wygłuszenie na serwerze
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = NA ŻYWO
+# Context: stage
+stage-no-active-instance = Brak aktywnego tematu podium
+# Context: stage
+stage-topic-placeholder = O czym jest to podium?
+# Context: stage
+stage-start = Uruchom podium
+# Context: stage
+stage-edit-topic = Edytuj temat
+# Context: stage
+stage-save-topic = Zapisz
+# Context: stage
+stage-end = Zakończ podium
+# Context: stage
+stage-confirm-end = Potwierdź koniec
+# Context: stage
+stage-cancel = Anuluj
+# Context: stage
+stage-join = Dołącz do podium
+# Context: stage
+stage-join-hint = Dołącz, aby słuchać. Podnieś rękę, aby poprosić o głos.
+# Context: stage
+stage-speakers-count = Mówcy · { $count }
+# Context: stage
+stage-requests-count = Prośby o głos · { $count }
+# Context: stage
+stage-audience-count = Publiczność · { $count }
+# Context: stage
+stage-no-speakers = Na podium nie ma jeszcze mówców
+# Context: stage
+stage-no-audience = Brak słuchaczy na widowni
+# Context: stage
+stage-raise-hand = Podnieś rękę
+# Context: stage
+stage-lower-hand = Opuść rękę
+# Context: stage
+stage-speak-on-stage = Mów na podium
+# Context: stage
+stage-move-to-audience = Przenieś na widownię
+# Context: stage
+stage-invite-to-speak = Zaproś do głosu
+# Context: stage
+stage-dismiss-request = Odrzuć
+# Context: stage
+stage-leave-quietly = Opuść po cichu
+# Context: stage
+stage-requested-badge = Podniesiona ręka
+# Context: stage
+stage-view-channel = Pokaż kanał podium
+# Context: stage
+stage-invited-badge = Zaproszono do zabrania głosu
+# Context: stage
+stage-accept-invite = Zaakceptuj i mów
+# Context: stage
+stage-decline-invite = Odrzuć
+# Context: stage
+stage-audience-more = +{ $count } więcej
+
+guild-tag-loading = Wczytywanie informacji o serwerze…
+guild-tag-open-server = Otwórz serwer
+guild-tag-retry = Ponów
+guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } członek
+        [few] { $count } członkowie
+        [many] { $count } członków
+       *[other] { $count } członków
+    }
+guild-tag-members = Członkowie: { $count }
+guild-tag-close = Zamknij informacje o serwerze
+guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze
+guild-tag-error-unavailable = Informacje o serwerze są niedostępne dla tego tagu.
+guild-tag-error-disconnected = Informacje o serwerze są niedostępne w trybie rozłączonym.
+guild-tag-error-invalid = Odpowiedź z informacjami o serwerze jest nieprawidłowa lub zbyt duża.
+guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze przekroczyły bezpieczny limit.
+guild-tag-error-forbidden = Brak uprawnień.
+guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
+guild-tag-error-network = Połączenie nie powiodło się.

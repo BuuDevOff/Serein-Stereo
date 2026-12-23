@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Gönderi
 channel-pill-message = mesaj
 reload-history = Geçmişi yeniden yükle
+jump-to-first-message = İlk mesaja git
 in-a-call = Bir çağrıda
 members-description = Bu görüşmeye erişimi olan herkes.
 choose-conversation-people = Kişilerini görmek için bir sohbet seçin.
@@ -197,6 +198,8 @@ account-badge-bot-description = Bot hesabı
 account-badge-webhook = web kancası
 # Context: name
 account-badge-webhook-description = Web kancası yazarı
+owner-badge-server = Sunucu Sahibi
+owner-badge-group-dm = Grup DM Sahibi
 
 account-badge-verified-bot-description = Doğrulanmış bot hesabı
 
@@ -253,10 +256,30 @@ account-menu-label-4-hours = 4 saat
 account-menu-label-don-t-clear = Temizleme
 # Context: label
 account-menu-label-today = Bugün
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Rahatsız etmeyin sona erdi
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 Dakika İçin
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 Gün İçin
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 Saat İçin
+# Context: presence_menu
+account-menu-presence-duration-forever = Sonsuza Kadar
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Çevrimdışı görüneceksiniz
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Masaüstü bildirimleri almayacaksınız
+# Context: presence_menu
+account-menu-presence-until = { $time } saatine kadar
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Yarın { $time } saatine kadar
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time } saatine kadar
 # Context: account_status_row
 account-menu-status-invisible = Görünmez
 
@@ -301,7 +324,7 @@ archives-thread-card-started-by = Başlatan
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Bir indirme zaten etkin
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Bu dosyanın nereye kaydedileceğini seçin · 100 MiB'a kadar
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Bu dosyanın nereye kaydedileceğini seçin · 1 GiB'a kadar
 # Context: download_button
 attachments-download-button-download = İndirmek
 # Context: download_button
@@ -328,6 +351,7 @@ attachments-open-original-open-original = Orijinali aç…
 attachments-mark-spoiler = Eki spoiler olarak işaretle
 attachments-remove-spoiler = Spoiler işaretini kaldır
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Spoilerı göstermek için tıklayın
 attachments-pending-card-remove-attachment = Eki kaldır
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Tam boyutlu önizleme kullanılamıyor
@@ -404,7 +428,7 @@ categories-paint-shelf-rule-media-loaded-posts = Medya · yüklenen gönderiler
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Sunucu ses kanalı
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Sahne kanalı · uygulanmadı
+categories-paint-shelf-rule-stage-channel = Sahne kanalı
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Metin kanalı
 # Context: paint_shelf_rule
@@ -940,6 +964,8 @@ emoji-picker-show-insert-an-emoji = Bir emoji ekleyin
 emoji-picker-show-reaction-add-reaction = Tepki ekle
 # Context: show
 emoji-picker-show-send-a-gif = GIF gönder
+# Context: show
+emoji-picker-show-send-a-sticker = Çıkartma gönder
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Emojiyi seç
 # Context: unicode_button_with
@@ -1140,7 +1166,7 @@ forum-archive-footer-older-archived-posts = Daha eski arşivlenmiş yayınlar
 # Context: archive_footer
 forum-archive-footer-retry = Yeniden dene
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Resim veya dosya ekleyin. En fazla 10 dosya ve toplam 500 MB; hesap limitleri daha düşük olabilir.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Resim veya dosya ekleyin. En fazla 10 dosya ve toplam 1 GB; hesap limitleri daha düşük olabilir.
 # Context: composer
 forum-composer-add-images-to-this-post = Bu yazıya resim ekleyin
 # Context: composer
@@ -1670,7 +1696,7 @@ lib-ime-updates-text-cancel-edit = Düzenlemeyi iptal et
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Cevabı iptal et
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dosyaları seçin, bırakın veya yapıştırın (Ctrl/Cmd/Option+V). En fazla 10 dosya ve toplam 500 MB; hesap limitleri daha düşük olabilir. Gönder, yüklemeyi başlatır.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Dosyaları seçin, bırakın veya yapıştırın (Ctrl/Cmd/Option+V). En fazla 10 dosya ve toplam 1 GB; hesap limitleri daha düşük olabilir. Gönder, yüklemeyi başlatır.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Bu taslağı temizle
 # Context: ime_updates_text
@@ -1704,7 +1730,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Orijinal mesaj silindi
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = En fazla 10 dosya · Maksimum 500 MB · Hesap sınırı geçerlidir
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = En fazla 10 dosya · Maksimum 1 GB · Hesap sınırı geçerlidir
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Orijinali görüntüle
 # Context: ime_updates_text
@@ -1764,6 +1790,39 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 main-ui-loading-discord-com = discord.com yükleniyor…
 # Context: ui
 main-ui-sign-in-to-discord = Discord'da oturum aç
+
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Pazar
+        [1] Pazartesi
+        [2] Salı
+        [3] Çarşamba
+        [4] Perşembe
+        [5] Cuma
+       *[6] Cumartesi
+    }
+date-month-long =
+    { $count ->
+        [1] Ocak
+        [2] Şubat
+        [3] Mart
+        [4] Nisan
+        [5] Mayıs
+        [6] Haziran
+        [7] Temmuz
+        [8] Ağustos
+        [9] Eylül
+        [10] Ekim
+        [11] Kasım
+       *[12] Aralık
+    }
+date-full-month-first = { $day } { $month } { $year } { $weekday } { $time }
+date-full-day-first = { $day } { $month } { $year } { $weekday } { $time }
+date-full-year-first = { $day } { $month } { $year } { $weekday } { $time }
 
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
@@ -2013,6 +2072,8 @@ post-menu-context-delete-post = Gönderiyi Sil
 post-menu-context-delete-thread = Konuyu Sil
 # Context: context
 post-menu-context-edit-post = Gönderiyi Düzenle
+# Context: context
+post-menu-context-edit-tags = Etiketleri Düzenle
 # Context: context
 post-menu-context-edit-thread = Konuyu Düzenle
 # Context: context
@@ -2315,6 +2376,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Bağlantıları aç
 reading-chat-reading-settings-hide-image-and-gif-links = Resim ve GIF bağlantılarını gizle
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Resimleri veya GIF önizlemesi gösterildiğinde bağımsız bağlantıları gizleyin.
+reading-chat-reading-settings-blur-spoiler-media = Spoiler medyalarını bulanıklaştır
+reading-chat-reading-settings-blur-spoiler-media-description = Spoiler olarak işaretlenen görsel ve videoları düğme yerine bulanık önizleme olarak gösterir.
 reading-chat-reading-settings-hide-blocked-messages = Engellenen kullanıcıların mesajlarını gizle
 reading-chat-reading-settings-hide-blocked-messages-description = Engellenen kullanıcıların mesajları varsayılan olarak "Engellenen mesajlar" satırında katlanır. Bu satırları bu cihazda tamamen kaldırmak için bunu açın. Mesajlar Discord'da kalır ve okundu/okunmadı durumu değişmez.
 reading-chat-reading-settings-hide-ignored-messages = Yok sayılan kullanıcıların mesajlarını da gizle
@@ -2337,11 +2400,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Dış görün
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Düzgün kaydırma
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Orta tıkla kaydırma
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak için fare tekerine basıp işaretçiyi hareket ettirin. Kapalıyken Linux'ta orta tık seçili metni yapıştırır; orta tuşa bir kısayol atanmışsa yapıştırmaz.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Geniş pencerelerde kanal ve konuşma listesi genişliği.
 # Context: layout_settings
@@ -2352,6 +2419,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Pencere y
 reading-layout-settings-layout = Düzen
 # Context: layout_settings
 reading-layout-settings-reset-layout = Düzeni sıfırla
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Kanal listesinin solundaki sunucu simgeleri sütunu. Sunucu Listesini Aç/Kapat kısayolu da bunu değiştirir.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Sunucu listesini göster
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Sunucularda kişileri göster
 # Context: layout_settings
@@ -2402,8 +2473,12 @@ screen-show-cancel = İptal etmek
 screen-show-choose-what-people-in-this-call-can-see = Bu görüşmedeki kişilerin neler görebileceğini seçin.
 # Context: show
 screen-show-share-screen = Ekranı Paylaş
+screen-live-stream-settings = Yayın Ayarları
+screen-live-apply = Uygula
 # Context: show
 screen-show-share-your-screen = Ekranınızı paylaşın
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Önceki ekran paylaşımı hâlâ kapatılıyor.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Henüz herhangi bir ekran veya pencere mevcut değil.
 
@@ -3722,6 +3797,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Ek bağımsız değişkenleri henüz desteklenmiyor.
+slash-commands-argument-choose-files = Dosyaları seç
+slash-commands-argument-file-optional = İsteğe bağlı
+slash-commands-argument-remove-file = Dosyayı kaldır
+timeline-message-actions-apps = Uygulamalar
+user-menu-contents-apps = Uygulamalar
+slash-commands-argument-choose-file = Eklemek için bir dosya seç.
 # Context: argument
 slash-commands-argument-choose = Seçmek…
 # Context: argument
@@ -4011,6 +4092,16 @@ timeline-message-actions-create-thread = Konu Oluştur…
 # Context: message_actions
 timeline-message-actions-delete-message = Mesajı sil…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Tüm yerleştirmeleri kaldır
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Emin misiniz?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Bu, bu mesajdaki tüm yerleştirmeleri herkes için kaldırır.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Bu onayı atlamak için yerleştirmeleri temizlerken Shift tuşunu basılı tutun.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Yerleştirmeleri kaldırmak kullanılamıyor.
+# Context: message_actions
 timeline-message-actions-edit-message = Mesajı düzenle
 # Context: message_actions
 timeline-message-actions-extensions = Uzantılar
@@ -4175,7 +4266,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Günlük klasörü
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Süreler, aşamalar ve hatalar tek bir yerel günlük dosyasında. Hesap, kanal, mesaj ve kimlik bilgileri asla yazılmaz ve hiçbir şey yüklenmez.
 # Context: update_log
-updates-update-log = Güncelleme günlüğü
+updates-update-log-in-this-update = Bu güncellemede
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
 
@@ -4188,6 +4279,7 @@ user-menu-contents-add-note = Not Ekle
 user-menu-contents-block = Engellemek
 # Context: contents
 user-menu-contents-close-dm = DM'yi kapat
+user-menu-contents-remove-from-group = Gruptan Çıkar
 # Context: contents
 user-menu-contents-edit-friend-nickname = Arkadaşın Takma Adını Düzenle
 # Context: contents
@@ -4843,6 +4935,39 @@ member-in-voice = Sesli sohbette
 settings-chat-box = Sohbet Kutusu
 settings-convert-emoticons = Mesajlarınızdaki ifadeleri otomatik olarak emojiye dönüştür
 settings-convert-emoticons-description = Mesaj gönderirken veya düzenlerken :) gibi tek başına duran ifadeleri 🙂 emojisine dönüştürür. Kod ve bağlantılar değişmez.
+settings-send-timestamps = Gönderirken saatleri zaman damgalarına çevir
+settings-send-timestamps-description = 14:30 veya 2:30pm gibi tek başına bir saat, yerel saat diliminizde bir sonraki oluşu için bir Discord zaman damgasına dönüşür. Kodda, bağlantılarda ve mevcut zaman damgalarında kalan saatler değişmez.
+composer-replacements-too-large = Değiştirmeler bu iletiyi çok büyük yapacağı için uygulanmadı.
+composer-rewrite-too-long = Yeniden yazılan metin { $limit } karakter sınırını aşıyor, bu yüzden özgün metin değişmeden kaldı.
+composer-replacements-removed-all-text = Değiştirmeleriniz mesaj metninin tümünü kaldırdı, bu yüzden özgün metin değişmeden kaldı.
+settings-text-replace-budget = Değiştirmeler toplam 2048 bayt ile sınırlıdır; son değişiklik saklanmadı.
+settings-text-replace-control-chars = Kurallar sekme gibi denetim karakterleri içeremez; son değişiklik saklanmadı.
+settings-unindent-code-blocks = Gönderirken kod bloklarından ortak girintiyi kaldır
+settings-unindent-code-blocks-description = Sınırlı kod blokları, boş olmayan tüm satırların paylaştığı girintiyi kaybeder; böylece yapıştırılan kod sol kenardan başlar. Blok içindeki göreli girinti korunur.
+settings-text-replace = Metin değiştirmeleri
+settings-text-replace-description = Kurallar giden iletilerde kod dışında sırayla çalışır. Eşleşme birebir metindir, asla bir desen değildir. En fazla 32 kural.
+settings-text-replace-on-edits = Düzenlerken değiştirmeleri uygula
+settings-text-replace-on-edits-description = Bu kuralları yalnızca yeni iletilerde değil, düzenlediğiniz iletilerde de çalıştır.
+settings-text-replace-empty = Henüz değiştirme yok. Gönderirken giden metni yeniden yazmak için bir tane ekle.
+settings-text-replace-find = Bul
+settings-text-replace-with = Değiştir
+settings-text-replace-whole-word = Tam sözcük
+settings-text-replace-move-up = Kuralı yukarı taşı
+settings-text-replace-move-down = Kuralı aşağı taşı
+settings-text-replace-delete = Kuralı sil
+settings-text-replace-add = Değiştirme ekle
+settings-message-authors = İleti yazarları
+settings-username-display = Yazar satırlarında kullanıcı adı
+settings-username-display-description = İleti başlıklarında hesap kullanıcı adını görünen adın yanında veya onun yerine göster.
+settings-username-off = Kapalı
+settings-username-beside = Adın yanında
+settings-username-replace = Adın yerine
+settings-show-device-indicator = Cihaz simgelerini göster
+settings-show-device-indicator-description = Üye listelerinde, direkt iletilerde ve ileti başlıklarında, zaten alınan varlık bilgisinden masaüstü, mobil, web veya VR simgelerini adların yanında göster.
+platform-desktop = Masaüstü
+platform-mobile = Mobil
+platform-web = Web
+platform-vr = VR başlığı
 settings-preload-on-hover = Üzerine gelince önceden yükle
 settings-preload-on-hover-description = İmleç bir görüşmenin, profilin veya GIF seçicinin üzerinde durduğunda onu yükler, böylece anında açılır. Açarken yapılan isteklerin aynısını kullanır; her tür için dakikada en fazla 12 istek.
 settings-auto-idle = Uzaktayken boşta görün
@@ -5382,3 +5507,78 @@ timeline-folded-messages-hide =
 
 voice-server-deafen = Server deafen
 voice-server-undeafen = Server undeafen
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = CANLI
+# Context: stage
+stage-no-active-instance = Etkin sahne konusu yok
+# Context: stage
+stage-topic-placeholder = Bu sahne ne hakkında?
+# Context: stage
+stage-start = Sahneyi başlat
+# Context: stage
+stage-edit-topic = Konuyu düzenle
+# Context: stage
+stage-save-topic = Kaydet
+# Context: stage
+stage-end = Sahneyi sonlandır
+# Context: stage
+stage-confirm-end = Sonlandırmayı onayla
+# Context: stage
+stage-cancel = İptal
+# Context: stage
+stage-join = Sahneye katıl
+# Context: stage
+stage-join-hint = Dinlemek için katıl. Konuşma isteği göndermek için el kaldır.
+# Context: stage
+stage-speakers-count = Konuşmacılar · { $count }
+# Context: stage
+stage-requests-count = Konuşma istekleri · { $count }
+# Context: stage
+stage-audience-count = Dinleyiciler · { $count }
+# Context: stage
+stage-no-speakers = Henüz sahnede konuşmacı yok
+# Context: stage
+stage-no-audience = Henüz dinleyici yok
+# Context: stage
+stage-raise-hand = El kaldır
+# Context: stage
+stage-lower-hand = Eli indir
+# Context: stage
+stage-speak-on-stage = Sahnede konuş
+# Context: stage
+stage-move-to-audience = Dinleyicilere taşı
+# Context: stage
+stage-invite-to-speak = Konuşmaya davet et
+# Context: stage
+stage-dismiss-request = Reddet
+# Context: stage
+stage-leave-quietly = Sessizce ayrıl
+# Context: stage
+stage-requested-badge = El kaldırıldı
+# Context: stage
+stage-view-channel = Sahne kanalını görüntüle
+# Context: stage
+stage-invited-badge = Konuşmaya davet edildi
+# Context: stage
+stage-accept-invite = Kabul Et ve Konuş
+# Context: stage
+stage-decline-invite = Reddet
+# Context: stage
+stage-audience-more = +{ $count } kişi daha
+
+guild-tag-loading = Sunucu bilgileri yükleniyor…
+guild-tag-open-server = Sunucuyu aç
+guild-tag-retry = Yeniden dene
+guild-tag-online = { $count } çevrimiçi
+member-total-count = { $count } üye
+guild-tag-members = Üyeler: { $count }
+guild-tag-close = Sunucu bilgilerini kapat
+guild-tag-click-hint = Sunucu bilgilerini görmek için tıklayın
+guild-tag-error-unavailable = Bu etiket için sunucu bilgileri kullanılamıyor.
+guild-tag-error-disconnected = Bağlantı kesikken sunucu bilgileri kullanılamıyor.
+guild-tag-error-invalid = Sunucu bilgisi yanıtı geçersiz veya çok büyük.
+guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasiteyi aştı.
+guild-tag-error-forbidden = İzin reddedildi.
+guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
+guild-tag-error-network = Bağlantı başarısız oldu.

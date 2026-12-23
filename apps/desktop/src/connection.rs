@@ -276,7 +276,7 @@ impl Connection {
 		let (account_presence_send, account_presence) = watch::channel(None);
 		let (presence_error_send, presence_error) = watch::channel(None);
 		let presence_send = own_presence.clone();
-		let (game_report, game_activity) = watch::channel(Ok(None));
+		let (game_report, game_activity) = watch::channel(Ok(Vec::new()));
 		let (registered_games, registered_receive) = watch::channel(Vec::new());
 		let (running_send, running_game) = watch::channel(None);
 		let (spotify_send, spotify_activity) = watch::channel(None);
@@ -387,7 +387,7 @@ impl Connection {
                 let emit=Arc::new(emit);
                 let (member_send,member_receive)=watch::channel(None);
                 let (voice_send,voice_receive)=mpsc::channel(8);
-				let (activity_send,activity_receive)=watch::channel(None);
+				let (activity_send,activity_receive)=watch::channel(Vec::new());
 				let (member_query_send, member_query_receive) = watch::channel([None, None]);
 				let (sharing_api, sharing_identity, sharing_enabled, sharing_finished, sharing_wake) = (api.clone(), identity.clone(), share_receive.clone(), finished.clone(), wake.clone());
                 let _sharing_task=AbortTask(tokio::spawn(async move {
@@ -482,6 +482,7 @@ impl Connection {
                 // keeps at most one in flight, so this list stays tiny.
                 let mut prefetches:Vec<AbortTask>=Vec::new();
                 let mut profile:Option<AbortTask>=None;
+                let mut guild_tag:Option<AbortTask>=None;
                 let mut profile_note:Option<AbortTask>=None;
 				let mut stream_preview:Option<AbortTask>=None;
                 let mut invite:Option<AbortTask>=None;
@@ -874,6 +875,18 @@ impl Connection {
                                 profile=Some(AbortTask(tokio::spawn(async move {
                                     let event=api.execute(command).await;
                                     let failure=match &event {Event::Profile{result:Err(failure),..} if failure.ends_session() && *failure!=Failure::Capacity=>Some(*failure),_=>None};
+                                    let error=emit(event).err().or(failure);
+                                    if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
+                                    wake.request_repaint();
+                                })));
+                                continue;
+                            }
+                            if matches!(command,Command::GuildTagProfile{..}) {
+                                drop(guild_tag.take());
+                                let api=api.clone();let emit=emit.clone();let finished=finished.clone();let wake=wake.clone();
+                                guild_tag=Some(AbortTask(tokio::spawn(async move {
+                                    let event=api.execute(command).await;
+                                    let failure=match &event {Event::GuildTagProfile{result:Err(failure),..} if failure.ends_session() && *failure!=Failure::Capacity=>Some(*failure),_=>None};
                                     let error=emit(event).err().or(failure);
                                     if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
                                     wake.request_repaint();
@@ -2886,6 +2899,7 @@ mod tests {
 				tags: None,
 				message_count: None,
 				last_message: None,
+				owner: None,
 			}),
 		}
 	}
@@ -3197,6 +3211,7 @@ mod tests {
 					tags: None,
 					message_count: None,
 					last_message: None,
+					owner: None,
 				})
 				.collect(),
 			..State::default()
@@ -3400,6 +3415,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		for event in [
 			unrelated_state,
@@ -3477,6 +3494,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		let calls = Arc::new(Mutex::new(RecipientCalls::default()));
@@ -3768,6 +3787,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			}),
 			owner,
 			&channels,
@@ -3889,6 +3910,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		// Peer joined before dequeue: same request and membership are insufficient.
@@ -4084,6 +4107,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			{
 				let channels = channels.lock().unwrap();
@@ -4117,6 +4142,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		{
 			let channels = channels.lock().unwrap();

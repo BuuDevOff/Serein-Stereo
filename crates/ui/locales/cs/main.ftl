@@ -114,6 +114,7 @@ channel-pill-forum = Fórum
 channel-pill-post = Příspěvek
 channel-pill-message = zpráva
 reload-history = Načíst historii znovu
+jump-to-first-message = Přejít na první zprávu
 in-a-call = V hovoru
 members-description = Všichni s přístupem k této konverzaci.
 choose-conversation-people = Vyberte konverzaci, chcete-li zobrazit její členy.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Ověřený bot účet
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor webhooku
+owner-badge-server = Vlastník serveru
+owner-badge-group-dm = Vlastník skupinového chatu
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -252,10 +255,30 @@ account-menu-label-4-hours = 4 hodiny
 account-menu-label-don-t-clear = Nemazat
 # Context: label
 account-menu-label-today = Dnes
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Režim Nerušit skončil
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Na 1 hodinu
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Na 15 minut
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Na 24 hodin
+# Context: presence_menu
+account-menu-presence-duration-3-days = Na 3 dny
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Na 8 hodin
+# Context: presence_menu
+account-menu-presence-duration-forever = Navždy
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Budete se zobrazovat jako offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nebudete dostávat oznámení na ploše
+# Context: presence_menu
+account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do zítřka v { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } v { $time }
 # Context: account_status_row
 account-menu-status-invisible = Neviditelný
 
@@ -300,7 +323,7 @@ archives-thread-card-started-by = Zahájil
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Stahování je již aktivní
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Vyberte, kam chcete tento soubor uložit · až 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Vyberte, kam chcete tento soubor uložit · až 1 GiB
 # Context: download_button
 attachments-download-button-download = Stáhnout
 # Context: download_button
@@ -327,6 +350,7 @@ attachments-open-original-open-original = Otevřít originál…
 attachments-mark-spoiler = Označit přílohu jako spoiler
 attachments-remove-spoiler = Zrušit označení spoileru
 attachments-spoiler-label = Spoiler
+attachments-reveal-spoiler-hint = Kliknutím odkryjete spoiler
 attachments-pending-card-remove-attachment = Odstraňte přílohu
 # Context: pending_viewer
 attachments-pending-viewer-full-size-unavailable = Náhled v plné velikosti není k dispozici
@@ -410,7 +434,7 @@ categories-paint-shelf-rule-media-loaded-posts = Média · načtené příspěvk
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-server-voice-channel = Hlasový kanál serveru
 # Context: paint_shelf_rule
-categories-paint-shelf-rule-stage-channel-not-implemented = Pódium · není implementováno
+categories-paint-shelf-rule-stage-channel = Pódium
 # Context: paint_shelf_rule
 categories-paint-shelf-rule-text-channel = Textový kanál
 # Context: paint_shelf_rule
@@ -950,6 +974,8 @@ emoji-picker-show-insert-an-emoji = Vložte emotikon
 emoji-picker-show-reaction-add-reaction = Přidejte reakci
 # Context: show
 emoji-picker-show-send-a-gif = Pošlete GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Pošlete samolepku
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Vyberte emotikony
 # Context: unicode_button_with
@@ -1149,7 +1175,7 @@ forum-archive-footer-older-archived-posts = Starší archivované příspěvky
 # Context: archive_footer
 forum-archive-footer-retry = Zkuste to znovu
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Přidejte obrázky nebo soubory. Až 10 souborů a celkem 500 MB; limity účtu mohou být nižší.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Přidejte obrázky nebo soubory. Až 10 souborů a celkem 1 GB; limity účtu mohou být nižší.
 # Context: composer
 forum-composer-add-images-to-this-post = Přidejte obrázky k tomuto příspěvku
 # Context: composer
@@ -1679,7 +1705,7 @@ lib-ime-updates-text-cancel-edit = Zrušit úpravu
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Zrušit odpověď
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Vyberte, přetáhněte nebo vložte soubory (Ctrl/Cmd/Option+V). Až 10 souborů a celkem 500 MB; limity účtu mohou být nižší. Odeslat spustí nahrávání.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Vyberte, přetáhněte nebo vložte soubory (Ctrl/Cmd/Option+V). Až 10 souborů a celkem 1 GB; limity účtu mohou být nižší. Odeslat spustí nahrávání.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Vymazat tento koncept
 # Context: ime_updates_text
@@ -1713,7 +1739,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Původní zpráva byla smazána
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Až 10 souborů · 500 MB max. · Platí limit účtu
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Až 10 souborů · 1 GB max. · Platí limit účtu
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Zobrazit originál
 # Context: ime_updates_text
@@ -1773,6 +1799,39 @@ main-ui-discord-com-temporary-login-window-passwords-and-2fa-never-leave = disco
 main-ui-loading-discord-com = Načítání discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Přihlaste se do Discordu
+
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Neděle
+        [1] Pondělí
+        [2] Úterý
+        [3] Středa
+        [4] Čtvrtek
+        [5] Pátek
+       *[6] Sobota
+    }
+date-month-long =
+    { $count ->
+        [1] ledna
+        [2] února
+        [3] března
+        [4] dubna
+        [5] května
+        [6] června
+        [7] července
+        [8] srpna
+        [9] září
+        [10] října
+        [11] listopadu
+       *[12] prosince
+    }
+date-full-month-first = { $weekday } { $day }. { $month } { $year } v { $time }
+date-full-day-first = { $weekday } { $day }. { $month } { $year } v { $time }
+date-full-year-first = { $weekday } { $day }. { $month } { $year } v { $time }
 
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
@@ -2022,6 +2081,8 @@ post-menu-context-delete-post = Smazat příspěvek
 post-menu-context-delete-thread = Smazat vlákno
 # Context: context
 post-menu-context-edit-post = Upravit příspěvek
+# Context: context
+post-menu-context-edit-tags = Upravit značky
 # Context: context
 post-menu-context-edit-thread = Upravit vlákno
 # Context: context
@@ -2324,6 +2385,8 @@ reading-chat-reading-settings-confirm-before-opening-links = Před otevřením o
 reading-chat-reading-settings-hide-image-and-gif-links = Skrýt odkazy na obrázky a GIF
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is = Skrýt samostatné odkazy, když se zobrazí jejich obrázek nebo náhled GIF.
+reading-chat-reading-settings-blur-spoiler-media = Rozmazat média se spoilerem
+reading-chat-reading-settings-blur-spoiler-media-description = Zobrazit obrázky a videa označená jako spoiler jako rozmazané náhledy místo tlačítka pro odkrytí.
 reading-chat-reading-settings-hide-blocked-messages = Skrýt zprávy blokovaných uživatelů
 reading-chat-reading-settings-hide-blocked-messages-description = Zprávy blokovaných uživatelů se ve výchozím stavu sbalí do řádku „Blokované zprávy“. Po zapnutí se tyto řádky na tomto zařízení úplně odstraní. Zprávy na Discordu zůstanou a stav přečtení se nezmění.
 reading-chat-reading-settings-hide-ignored-messages = Skrýt také zprávy ignorovaných uživatelů
@@ -2346,11 +2409,15 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Vypnuto, prot
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Plynulé rolování
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Posouvání prostředním tlačítkem
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte kolečko myši a pohybem ukazatele posouvejte. Když je vypnuto, prostřední tlačítko v Linuxu vloží vybraný text, pokud ho nepoužívá žádná zkratka.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
 # Context: chat_reading_settings
-reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky.
+reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Šířka seznamu kanálů a konverzací v širokých oknech.
 # Context: layout_settings
@@ -2361,6 +2428,10 @@ reading-layout-settings-keep-the-member-list-open-in-direct-messages = Seznam č
 reading-layout-settings-layout = Rozložení
 # Context: layout_settings
 reading-layout-settings-reset-layout = Obnovit rozložení
+# Context: layout_settings
+reading-layout-settings-server-icons-left-of-the-channel-list = Sloupec ikon serverů vlevo od seznamu kanálů. Přepnout ho jde i zkratkou Přepnout seznam serverů.
+# Context: layout_settings
+reading-layout-settings-show-server-list = Zobrazit seznam serverů
 # Context: layout_settings
 reading-layout-settings-show-people-in-servers = Zobrazit lidi na serverech
 # Context: layout_settings
@@ -2411,8 +2482,12 @@ screen-show-cancel = Zrušit
 screen-show-choose-what-people-in-this-call-can-see = Vyberte, co mohou lidé v tomto hovoru vidět.
 # Context: show
 screen-show-share-screen = Sdílet obrazovku
+screen-live-stream-settings = Nastavení streamu
+screen-live-apply = Použít
 # Context: show
 screen-show-share-your-screen = Sdílejte svou obrazovku
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Předchozí sdílení obrazovky se stále ukončuje.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Zatím nejsou k dispozici žádné obrazovky ani okna.
 
@@ -3737,6 +3812,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Argumenty příloh zatím nejsou podporovány.
+slash-commands-argument-choose-files = Vybrat soubory
+slash-commands-argument-file-optional = Nepovinné
+slash-commands-argument-remove-file = Odebrat soubor
+timeline-message-actions-apps = Aplikace
+user-menu-contents-apps = Aplikace
+slash-commands-argument-choose-file = Vyber soubor k připojení.
 # Context: argument
 slash-commands-argument-choose = Vybrat…
 # Context: argument
@@ -4026,6 +4107,16 @@ timeline-message-actions-create-thread = Vytvořit vlákno…
 # Context: message_actions
 timeline-message-actions-delete-message = Smazat zprávu…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Odebrat veškerý vložený obsah
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Opravdu?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Tím se pro všechny odebere veškerý vložený obsah této zprávy.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Podržením Shift při odebírání vloženého obsahu přeskočíte toto potvrzení.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Odebírání vloženého obsahu není k dispozici.
+# Context: message_actions
 timeline-message-actions-edit-message = Upravit zprávu
 # Context: message_actions
 timeline-message-actions-extensions = Rozšíření
@@ -4195,7 +4286,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Složku protokolu 
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Časy, fáze a selhání v jednom místním souboru protokolu. Údaje o účtu, kanálech, zprávách a přihlašovací údaje se nikdy nezapisují a nic se neodesílá.
 # Context: update_log
-updates-update-log = Historie aktualizací
+updates-update-log-in-this-update = V této aktualizaci
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly aktualizací jsou v ladicích sestaveních zakázány.
 
@@ -4208,6 +4299,7 @@ user-menu-contents-add-note = Přidat poznámku
 user-menu-contents-block = Blok
 # Context: contents
 user-menu-contents-close-dm = Zavřít DM
+user-menu-contents-remove-from-group = Odebrat ze skupiny
 # Context: contents
 user-menu-contents-edit-friend-nickname = Upravit přezdívku přítele
 # Context: contents
@@ -4863,6 +4955,39 @@ member-in-voice = V hlasovém chatu
 settings-chat-box = Psaní zpráv
 settings-convert-emoticons = Automaticky převádět emotikony ve zprávách na emoji
 settings-convert-emoticons-description = Při odesílání nebo úpravě zpráv převést samostatné emotikony jako :) na 🙂. Kód a odkazy zůstanou beze změny.
+settings-send-timestamps = Převádět časy při odesílání na časová razítka
+settings-send-timestamps-description = Samotný čas, například 14:30 nebo 2:30pm, se změní na časové razítko Discordu pro jeho další výskyt ve vašem místním čase. Časy v kódu, odkazech a existujících razítkách zůstanou beze změny.
+composer-replacements-too-large = Nahrazení by zprávu příliš zvětšila, proto nebyla použita.
+composer-rewrite-too-long = Přepsaný text přesahuje limit { $limit } znaků, takže původní text zůstal beze změny.
+composer-replacements-removed-all-text = Nahrazení odstranila veškerý text zprávy, takže původní text zůstal beze změny.
+settings-text-replace-budget = Nahrazení jsou omezena na celkem 2048 bajtů; poslední změna nebyla zachována.
+settings-text-replace-control-chars = Pravidla nesmí obsahovat řídicí znaky, například tabulátor; poslední změna nebyla zachována.
+settings-unindent-code-blocks = Při odesílání odstranit společné odsazení z bloků kódu
+settings-unindent-code-blocks-description = Ohraničené bloky kódu ztratí odsazení, které sdílejí všechny neprázdné řádky, takže vložený kód začne na levém okraji. Relativní odsazení uvnitř bloku se zachová.
+settings-text-replace = Nahrazování textu
+settings-text-replace-description = Pravidla se spouštějí v pořadí na odchozích zprávách mimo kód. Shoda je doslovný text, nikdy vzor. Nejvýše 32 pravidel.
+settings-text-replace-on-edits = Použít nahrazení i při úpravách
+settings-text-replace-on-edits-description = Spouštět tato pravidla i na upravených zprávách, nejen na nových.
+settings-text-replace-empty = Zatím žádná nahrazení. Přidejte jedno pro přepsání odchozího textu při odeslání.
+settings-text-replace-find = Najít
+settings-text-replace-with = Nahradit
+settings-text-replace-whole-word = Celé slovo
+settings-text-replace-move-up = Posunout pravidlo nahoru
+settings-text-replace-move-down = Posunout pravidlo dolů
+settings-text-replace-delete = Odstranit pravidlo
+settings-text-replace-add = Přidat nahrazení
+settings-message-authors = Autoři zpráv
+settings-username-display = Uživatelské jméno v záhlavích
+settings-username-display-description = Zobrazovat uživatelské jméno účtu vedle zobrazovaného jména, nebo místo něj, v záhlavích zpráv.
+settings-username-off = Vypnuto
+settings-username-beside = Vedle jména
+settings-username-replace = Místo jména
+settings-show-device-indicator = Zobrazovat ikony zařízení
+settings-show-device-indicator-description = Zobrazovat ikony počítače, mobilu, webu nebo VR vedle jmen v seznamech členů, přímých zprávách a záhlavích, podle již přijaté přítomnosti.
+platform-desktop = Počítač
+platform-mobile = Mobil
+platform-web = Web
+platform-vr = Náhlavní sada VR
 settings-preload-on-hover = Předem načítat po najetí myší
 settings-preload-on-hover-description = Načíst konverzaci, profil nebo výběr GIFů, když na nich spočine ukazatel, aby se otevřely okamžitě. Používá stejné požadavky jako otevření, nejvýše 12 za minutu pro každý druh.
 settings-auto-idle = Při nepřítomnosti přepnout na Nečinný
@@ -5429,3 +5554,83 @@ timeline-folded-messages-hide =
 
 voice-server-deafen = Deafenovat na serveru
 voice-server-undeafen = Zrušit deafenování na serveru
+## crates/ui/src/voice.rs (stage)
+# Context: stage
+stage-live-badge = ŽIVĚ
+# Context: stage
+stage-no-active-instance = Žádné aktivní téma pódia
+# Context: stage
+stage-topic-placeholder = O čem toto pódium je?
+# Context: stage
+stage-start = Spustit pódium
+# Context: stage
+stage-edit-topic = Upravit téma
+# Context: stage
+stage-save-topic = Uložit
+# Context: stage
+stage-end = Ukončit pódium
+# Context: stage
+stage-confirm-end = Potvrdit ukončení
+# Context: stage
+stage-cancel = Zrušit
+# Context: stage
+stage-join = Připojit se k pódiu
+# Context: stage
+stage-join-hint = Připojte se jako posluchač. Chcete-li mluvit, zvedněte ruku.
+# Context: stage
+stage-speakers-count = Řečníci · { $count }
+# Context: stage
+stage-requests-count = Žádosti o slovo · { $count }
+# Context: stage
+stage-audience-count = Publikum · { $count }
+# Context: stage
+stage-no-speakers = Na pódiu zatím nejsou žádní řečníci
+# Context: stage
+stage-no-audience = V publiku zatím nejsou žádní posluchači
+# Context: stage
+stage-raise-hand = Zvednout ruku
+# Context: stage
+stage-lower-hand = Sklopit ruku
+# Context: stage
+stage-speak-on-stage = Mluvit na pódiu
+# Context: stage
+stage-move-to-audience = Přesunout do publika
+# Context: stage
+stage-invite-to-speak = Pozvat k mikrofonu
+# Context: stage
+stage-dismiss-request = Odmítnout
+# Context: stage
+stage-leave-quietly = Tiše odejít
+# Context: stage
+stage-requested-badge = Zvednutá ruka
+# Context: stage
+stage-view-channel = Zobrazit pódium
+# Context: stage
+stage-invited-badge = Pozván k mluvení
+# Context: stage
+stage-accept-invite = Přijmout a mluvit
+# Context: stage
+stage-decline-invite = Odmítnout
+# Context: stage
+stage-audience-more = +{ $count } dalších
+
+guild-tag-loading = Načítání informací o serveru…
+guild-tag-open-server = Otevřít server
+guild-tag-retry = Zkusit znovu
+guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } člen
+        [few] { $count } členové
+       *[other] { $count } členů
+    }
+guild-tag-members = Členové: { $count }
+guild-tag-close = Zavřít informace o serveru
+guild-tag-click-hint = Kliknutím zobrazíte informace o serveru
+guild-tag-error-unavailable = Informace o serveru nejsou pro tento štítek dostupné.
+guild-tag-error-disconnected = Informace o serveru nejsou dostupné bez připojení.
+guild-tag-error-invalid = Odpověď s informacemi o serveru je neplatná nebo příliš velká.
+guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru překročily bezpečnou kapacitu.
+guild-tag-error-forbidden = Přístup odepřen.
+guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
+guild-tag-error-network = Připojení se nezdařilo.

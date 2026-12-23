@@ -306,6 +306,8 @@ struct Extras<'a> {
 	prepare: Option<&'a mut (dyn FnMut() -> Result<serde_json::Value, Failure> + Send)>,
 	/// A rejected token returns `Expired` without ending the session; the Gateway decides.
 	advisory: bool,
+	/// Records the final HTTP status of a successful response.
+	status_slot: Option<&'a mut Option<StatusCode>>,
 }
 
 enum RequestContent {
@@ -679,6 +681,29 @@ impl DiscordApi {
 		)
 		.await
 	}
+	/// Like [`Self::request_limited`], also reporting the successful HTTP status.
+	async fn request_limited_status(
+		&self,
+		method: Method,
+		path: &str,
+		body: Option<serde_json::Value>,
+		max_bytes: usize,
+	) -> Result<(StatusCode, Vec<u8>), Failure> {
+		let mut status = None;
+		let bytes = self
+			.request_with_content(
+				method,
+				path,
+				body.map(RequestContent::Json),
+				max_bytes,
+				Extras {
+					status_slot: Some(&mut status),
+					..Extras::default()
+				},
+			)
+			.await?;
+		Ok((status.unwrap_or(StatusCode::OK), bytes))
+	}
 	async fn request_multipart_limited(
 		&self,
 		path: &str,
@@ -761,6 +786,7 @@ impl DiscordApi {
 			context,
 			mut prepare,
 			advisory,
+			mut status_slot,
 		} = extras;
 		// Only typed adapter methods construct paths. Never accept a URL or route from UI/content.
 		if !path.starts_with('/')
@@ -1111,6 +1137,9 @@ impl DiscordApi {
 				} else {
 					Failure::Protocol
 				});
+			}
+			if let Some(slot) = status_slot.as_deref_mut() {
+				*slot = Some(status);
 			}
 			return Ok(std::mem::take(&mut *bytes));
 		}
@@ -1601,25 +1630,23 @@ impl DiscordApi {
 				parent,
 				request,
 			} => {
-				// Documented single-message read; a thread shares its id with its starter.
+				// A thread shares its id with its starter. Normal-user sessions read one
+				// message through history, not the bot-only single-message endpoint.
+				// Never use a neighbor.
 				let result = self
 					.request(
 						Method::GET,
-						&format!("/channels/{parent}/messages/{thread}"),
+						&format!("/channels/{parent}/messages?limit=1&around={thread}"),
 						None,
 					)
 					.await
 					.and_then(|bytes| {
-						decode::<MessageDto>(&bytes)
-							.map(MessageDto::into_model)
-							.map_err(|_| Failure::Protocol)
-					})
-					.and_then(|message| {
-						if message.id == thread && message.channel == parent {
-							Ok(message)
-						} else {
-							Err(Failure::Protocol)
+						let [dto] =
+							decode::<[MessageDto; 1]>(&bytes).map_err(|_| Failure::Protocol)?;
+						if dto.id != thread || dto.channel_id != parent {
+							return Err(Failure::Protocol);
 						}
+						Ok(dto.into_model())
 					});
 				Event::ThreadStarter {
 					thread,
@@ -1984,6 +2011,26 @@ impl DiscordApi {
 					result,
 				}
 			}
+			Command::GuildTagProfile { guild, request } => {
+				let path = format!("/guilds/{guild}/profile");
+				let result = async {
+					if guild.0 == 0 {
+						return Err(Failure::Protocol);
+					}
+					let bytes = self
+						.request_limited(Method::GET, &path, None, profile::MAX_PROFILE_WIRE)
+						.await?;
+					let data = profile::decode_guild_tag_profile(guild, &bytes)
+						.map_err(|_| Failure::Protocol)?;
+					Ok(Box::new(data))
+				}
+				.await;
+				Event::GuildTagProfile {
+					guild,
+					request,
+					result,
+				}
+			}
 			Command::BadgeSettings { request, settings } => Event::BadgeSettings {
 				request,
 				result: self.save_badge_settings(settings).await,
@@ -2027,6 +2074,13 @@ impl DiscordApi {
 				request,
 				result: self.edit_server_profile(user, guild, changes).await,
 			},
+			Command::Stage(cmd) => {
+				let request = cmd.request();
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request,
+					result: self.stage_command(cmd).await,
+				})
+			}
 			Command::CancelProfile => Event::Failure(Failure::Protocol),
 			Command::MemberSearch(_) | Command::Voice(_) | Command::Members { .. } => {
 				Event::Failure(Failure::Protocol)
@@ -2155,8 +2209,9 @@ impl DiscordApi {
 				channel,
 				message,
 				content,
+				allow_empty,
 			} => {
-				if content.trim().is_empty()
+				if (content.trim().is_empty() && !allow_empty)
 					|| content.chars().count() > client_core::MAX_PREMIUM_CONTENT
 				{
 					return Event::Edited {
@@ -2172,6 +2227,33 @@ impl DiscordApi {
 						Method::PATCH,
 						&format!("/channels/{channel}/messages/{message}"),
 						Some(body),
+					)
+					.await
+					.and_then(|bytes| {
+						decode::<MessageDto>(&bytes)
+							.map(MessageDto::into_model)
+							.map_err(|_| Failure::Ambiguous)
+					});
+				Event::Edited {
+					request,
+					channel,
+					message,
+					result,
+				}
+			}
+			Command::ClearEmbeds {
+				request,
+				channel,
+				message,
+				flags,
+			} => {
+				// The message keeps its text; embeds are dropped. `flags` already carries
+				// every previously set bit OR SUPPRESS_EMBEDS, as Edit Message requires.
+				let result = self
+					.request(
+						Method::PATCH,
+						&format!("/channels/{channel}/messages/{message}"),
+						Some(serde_json::json!({"flags": flags})),
 					)
 					.await
 					.and_then(|bytes| {
@@ -2587,6 +2669,168 @@ impl DiscordApi {
 			challenge,
 		)
 		.await
+	}
+}
+impl DiscordApi {
+	async fn stage_command(
+		&self,
+		command: client_core::voice::StageCommand,
+	) -> Result<Option<model::StageInstance>, Failure> {
+		use client_core::voice::StageCommand;
+		let write_failure = |failure| {
+			if failure == Failure::Capacity {
+				Failure::Ambiguous
+			} else {
+				failure
+			}
+		};
+		match command {
+			StageCommand::SelfVoiceState {
+				guild,
+				channel,
+				suppress,
+				request_to_speak,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 {
+					return Err(Failure::Protocol);
+				}
+				#[cfg(test)]
+				let clock = self
+					.timeout_clock
+					.lock()
+					.map_err(|_| Failure::Protocol)?
+					.clone();
+				let mut prepare = move || {
+					#[cfg(test)]
+					let now = clock
+						.as_ref()
+						.map(|clock| clock())
+						.unwrap_or_else(sample_unix_millis);
+					#[cfg(not(test))]
+					let now = sample_unix_millis();
+					discord_protocol::stage_self_voice_state_body(
+						channel,
+						suppress,
+						request_to_speak,
+						now,
+					)
+					.map_err(|_| Failure::Protocol)
+				};
+				let bytes = self
+					.request_prepared(
+						Method::PATCH,
+						&format!("/guilds/{guild}/voice-states/@me"),
+						&mut prepare,
+						4096,
+					)
+					.await
+					.map_err(write_failure)?;
+				if !bytes.is_empty() {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(None)
+			}
+			StageCommand::ModerateSpeaker {
+				guild,
+				channel,
+				user,
+				suppress,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 || user.0 == 0 {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::PATCH,
+						&format!("/guilds/{guild}/voice-states/{user}"),
+						Some(serde_json::json!({
+							"channel_id": channel.to_string(),
+							"suppress": suppress,
+						})),
+						4096,
+					)
+					.await
+					.map_err(write_failure)?;
+				if !bytes.is_empty() {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(None)
+			}
+			StageCommand::Start {
+				guild,
+				channel,
+				topic,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 || !model::valid_stage_topic(&topic) {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::POST,
+						"/stage-instances",
+						Some(serde_json::json!({
+							"channel_id": channel.to_string(),
+							"topic": topic,
+							"privacy_level": model::STAGE_PRIVACY_GUILD_ONLY,
+						})),
+						8192,
+					)
+					.await
+					.map_err(write_failure)?;
+				let inst = discord_protocol::decode_stage_instance(&bytes)
+					.map_err(|_| Failure::Ambiguous)?;
+				if inst.guild_id != guild || inst.channel_id != channel {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(Some(inst))
+			}
+			StageCommand::UpdateTopic {
+				guild,
+				channel,
+				topic,
+				..
+			} => {
+				if guild.0 == 0 || channel.0 == 0 || !model::valid_stage_topic(&topic) {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::PATCH,
+						&format!("/stage-instances/{channel}"),
+						Some(serde_json::json!({ "topic": topic })),
+						8192,
+					)
+					.await
+					.map_err(write_failure)?;
+				let inst = discord_protocol::decode_stage_instance(&bytes)
+					.map_err(|_| Failure::Ambiguous)?;
+				if inst.guild_id != guild || inst.channel_id != channel {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(Some(inst))
+			}
+			StageCommand::End { guild, channel, .. } => {
+				if guild.0 == 0 || channel.0 == 0 {
+					return Err(Failure::Protocol);
+				}
+				let bytes = self
+					.request_limited(
+						Method::DELETE,
+						&format!("/stage-instances/{channel}"),
+						None,
+						4096,
+					)
+					.await
+					.map_err(write_failure)?;
+				if !bytes.is_empty() {
+					return Err(Failure::Ambiguous);
+				}
+				Ok(None)
+			}
+		}
 	}
 }
 impl DiscordApi {
@@ -3287,6 +3531,86 @@ mod tests {
 			.await
 			.unwrap();
 		}
+	}
+	#[tokio::test]
+	async fn clear_embeds_patches_suppress_flag_and_returns_edited_message() {
+		use tokio::{
+			io::{AsyncReadExt, AsyncWriteExt},
+			net::TcpListener,
+		};
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_CLEAR_EMBEDS_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let server = tokio::spawn(async move {
+				let (mut socket, _) = listener.accept().await.unwrap();
+				let mut request = Vec::new();
+				loop {
+					let mut bytes = [0; 1024];
+					let count = socket.read(&mut bytes).await.unwrap();
+					assert!(count > 0);
+					request.extend_from_slice(&bytes[..count]);
+					assert!(request.len() < 4096);
+					let Some(headers_end) = request.windows(4).position(|w| w == b"\r\n\r\n") else {
+						continue;
+					};
+					let headers = std::str::from_utf8(&request[..headers_end]).unwrap();
+					let length = headers
+						.lines()
+						.find_map(|line| {
+							line.to_ascii_lowercase()
+								.strip_prefix("content-length: ")
+								.and_then(|value| value.parse::<usize>().ok())
+						})
+						.unwrap();
+					if request.len() >= headers_end + 4 + length {
+						assert!(
+							headers.starts_with("PATCH /channels/20/messages/100 HTTP/1.1\r\n")
+						);
+						assert_eq!(
+							&request[headers_end + 4..headers_end + 4 + length],
+							br#"{"flags":36}"#
+						);
+						break;
+					}
+				}
+				let body = r#"{"id":"100","channel_id":"20","author":{"id":"1","username":"Synthetic"},"content":"https://example.invalid","flags":36,"embeds":[]}"#;
+				socket
+					.write_all(
+						format!(
+							"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+							body.len()
+						)
+						.as_bytes(),
+					)
+					.await
+					.unwrap();
+			});
+			let event = api
+				.execute(Command::ClearEmbeds {
+					request: 7,
+					channel: model::Id(20),
+					message: model::Id(100),
+					// HAS_THREAD (32) already set on the message, plus SUPPRESS_EMBEDS.
+					flags: 36,
+				})
+				.await;
+			assert!(matches!(
+				&event,
+				Event::Edited {
+					request: 7,
+					channel: model::Id(20),
+					message: model::Id(100),
+					result: Ok(updated),
+				} if updated.flags == 36 && updated.embeds_suppressed && updated.embeds.is_empty()
+			));
+			server.await.unwrap();
+		})
+		.await
+		.unwrap();
 	}
 	#[tokio::test]
 	async fn history_after_includes_zero_and_rejects_combined_cursors() {
@@ -4543,6 +4867,48 @@ mod tests {
 				assert_eq!(result.err(), Some(Failure::Protocol));
 			}
 		}
+		// A normal-user session reads the starter through history, never the single-message
+		// route, and a neighboring message must not stand in for a missing starter.
+		for (message_id, accepted) in [("70", true), ("71", false)] {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_THREAD_STARTER_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let body = format!(
+				r#"[{{"id":"{message_id}","channel_id":"20","author":{{"id":"9","username":"Synthetic"}},"content":"Starter text"}}]"#
+			);
+			let server = tokio::spawn(async move {
+				serve(&listener, "/channels/20/messages?limit=1&around=70", &body).await;
+			});
+			let event = tokio::time::timeout(
+				Duration::from_secs(10),
+				api.execute(Command::ThreadStarter {
+					thread: Id(70),
+					parent: Id(20),
+					request: 7,
+				}),
+			)
+			.await
+			.unwrap();
+			server.await.unwrap();
+			let Event::ThreadStarter {
+				thread,
+				request,
+				result,
+			} = event
+			else {
+				panic!("ThreadStarter")
+			};
+			assert_eq!((thread, request), (Id(70), 7));
+			if accepted {
+				let starter = result.expect("the exact starter answers");
+				assert_eq!((starter.id, starter.channel), (Id(70), Id(20)));
+			} else {
+				assert_eq!(result.err(), Some(Failure::Protocol));
+			}
+		}
 	}
 }
 
@@ -4570,5 +4936,255 @@ mod mention_tests {
 			super::allowed_mentions("@here", None),
 			serde_json::json!({"parse":["everyone"],"users":[],"roles":[],"replied_user":false})
 		);
+	}
+}
+#[cfg(test)]
+mod stage_tests {
+	use super::*;
+	use client_core::voice::StageCommand;
+	use std::{sync::Arc, time::Duration};
+	use tokio::{
+		io::{AsyncReadExt, AsyncWriteExt},
+		net::TcpListener,
+	};
+
+	#[tokio::test]
+	async fn stage_rest_commands_route_encode_and_decode_stage_responses() {
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_STAGE_REST_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			*api.timeout_clock.lock().unwrap() = Some(Arc::new(|| 1_700_000_000_000));
+
+			let server = tokio::spawn(async move {
+				let mut captured = Vec::new();
+				let responses = [
+					("204 No Content", ""),
+					("204 No Content", ""),
+					(
+						"200 OK",
+						r#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Roadmap Q&A","privacy_level":2}"#,
+					),
+					(
+						"200 OK",
+						r#"{"id":"9","guild_id":"10","channel_id":"38","topic":"New Topic","privacy_level":2}"#,
+					),
+					("204 No Content", ""),
+				];
+				for (status, resp_body) in responses {
+					let (mut socket, _) = listener.accept().await.unwrap();
+					let mut buf = Vec::new();
+					loop {
+						let mut chunk = [0; 2048];
+						let n = socket.read(&mut chunk).await.unwrap();
+						assert!(n > 0);
+						buf.extend_from_slice(&chunk[..n]);
+						if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+							let headers = String::from_utf8_lossy(&buf[..end]);
+							let content_len = headers
+								.lines()
+								.find_map(|line| {
+									let (k, v) = line.split_once(':')?;
+									k.eq_ignore_ascii_case("content-length")
+										.then(|| v.trim().parse::<usize>().ok())?
+								})
+								.unwrap_or(0);
+							while buf.len() < end + 4 + content_len {
+								let n = socket.read(&mut chunk).await.unwrap();
+								assert!(n > 0);
+								buf.extend_from_slice(&chunk[..n]);
+							}
+							let head = buf[..end]
+								.split(|b| *b == b'\r')
+								.next()
+								.map(|s| String::from_utf8_lossy(s).into_owned())
+								.unwrap();
+							let body =
+								String::from_utf8(buf[end + 4..end + 4 + content_len].to_vec())
+									.unwrap();
+							captured.push((head, body));
+							break;
+						}
+					}
+					let extra = if resp_body.is_empty() {
+						""
+					} else {
+						"Content-Type: application/json\r\n"
+					};
+					let reply = format!(
+						"HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+						resp_body.len()
+					);
+					socket.write_all(reply.as_bytes()).await.unwrap();
+				}
+				captured
+			});
+
+			let r1 = api
+				.execute(Command::Stage(StageCommand::SelfVoiceState {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 1,
+					suppress: None,
+					request_to_speak: Some(true),
+				}))
+				.await;
+			assert!(matches!(
+				r1,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 1,
+					result: Ok(None),
+				})
+			));
+
+			let r2 = api
+				.execute(Command::Stage(StageCommand::ModerateSpeaker {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					user: model::Id(42),
+					request: 2,
+					suppress: false,
+				}))
+				.await;
+			assert!(matches!(
+				r2,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 2,
+					result: Ok(None),
+				})
+			));
+
+			let r3 = api
+				.execute(Command::Stage(StageCommand::Start {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 3,
+					topic: "Roadmap Q&A".into(),
+				}))
+				.await;
+			assert!(matches!(
+				r3,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 3,
+					result: Ok(Some(ref inst)),
+				}) if inst.topic == "Roadmap Q&A"
+			));
+
+			let r4 = api
+				.execute(Command::Stage(StageCommand::UpdateTopic {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 4,
+					topic: "New Topic".into(),
+				}))
+				.await;
+			assert!(matches!(
+				r4,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 4,
+					result: Ok(Some(ref inst)),
+				}) if inst.topic == "New Topic"
+			));
+
+			let r5 = api
+				.execute(Command::Stage(StageCommand::End {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 5,
+				}))
+				.await;
+			assert!(matches!(
+				r5,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 5,
+					result: Ok(None),
+				})
+			));
+
+			let captured = server.await.unwrap();
+			assert!(
+				captured[0]
+					.0
+					.starts_with("PATCH /guilds/10/voice-states/@me ")
+			);
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[0].1).unwrap(),
+				serde_json::json!({
+					"channel_id": "38",
+					"request_to_speak_timestamp": "2023-11-14T22:13:20Z"
+				})
+			);
+			assert!(
+				captured[1]
+					.0
+					.starts_with("PATCH /guilds/10/voice-states/42 ")
+			);
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[1].1).unwrap(),
+				serde_json::json!({"channel_id": "38", "suppress": false})
+			);
+			assert!(captured[2].0.starts_with("POST /stage-instances "));
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[2].1).unwrap(),
+				serde_json::json!({
+					"channel_id": "38",
+					"topic": "Roadmap Q&A",
+					"privacy_level": 2
+				})
+			);
+			assert!(captured[3].0.starts_with("PATCH /stage-instances/38 "));
+			assert_eq!(
+				serde_json::from_str::<serde_json::Value>(&captured[3].1).unwrap(),
+				serde_json::json!({"topic": "New Topic"})
+			);
+			assert!(captured[4].0.starts_with("DELETE /stage-instances/38 "));
+			assert!(captured[4].1.is_empty());
+		})
+		.await
+		.unwrap();
+	}
+
+	#[tokio::test]
+	async fn stage_rest_maps_403_without_destroying_session() {
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_STAGE_403_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let server = tokio::spawn(async move {
+				let (mut socket, _) = listener.accept().await.unwrap();
+				let mut req = [0; 2048];
+				assert!(socket.read(&mut req).await.unwrap() > 0);
+				let body = r#"{"message":"Missing Permissions","code":50013}"#;
+				let reply = format!(
+					"HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+					body.len()
+				);
+				socket.write_all(reply.as_bytes()).await.unwrap();
+			});
+			let event = api
+				.execute(Command::Stage(StageCommand::Start {
+					guild: model::Id(10),
+					channel: model::Id(38),
+					request: 9,
+					topic: "Unauthorized".into(),
+				}))
+				.await;
+			server.await.unwrap();
+			assert!(matches!(
+				event,
+				Event::Voice(client_core::voice::Event::StageActionResult {
+					request: 9,
+					result: Err(Failure::Forbidden),
+				})
+			));
+		})
+		.await
+		.unwrap();
 	}
 }
